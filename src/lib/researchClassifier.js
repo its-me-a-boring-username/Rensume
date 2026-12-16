@@ -18,6 +18,7 @@ export const VARIABLE_DEFINITIONS = {
 // â”€â”€â”€ Models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const AVAILABLE_MODELS = [
+  { key: 'sonnet_5',   label: 'Sonnet 5',   model: 'claude-sonnet-5',            price: '$2 / $10 per MTok'     },
   { key: 'opus_4_6',   label: 'Opus 4.6',   model: 'claude-opus-4-6',            price: '$5 / $25 per MTok'     },
   { key: 'opus_4_5',   label: 'Opus 4.5',   model: 'claude-opus-4-5',            price: '$5 / $25 per MTok'     },
   { key: 'sonnet_4_6', label: 'Sonnet 4.6', model: 'claude-sonnet-4-6',          price: '$3 / $15 per MTok'     },

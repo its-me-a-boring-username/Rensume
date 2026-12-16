@@ -505,7 +505,7 @@ export default function ResearchRunAnalysis() {
   const [notes,         setNotes]         = useState('')
 
   // Settings
-  const [selectedModels,  setSelectedModels]  = useState(['sonnet_4_5', 'haiku_4_5'])
+  const [selectedModels,  setSelectedModels]  = useState(['sonnet_5', 'haiku_4_5'])
   const [blind,           setBlind]           = useState(false)
   const [componentKeys,   setComponentKeys]   = useState(DEFAULT_SETTINGS)
 

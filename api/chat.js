@@ -6,8 +6,10 @@ export const config = { runtime: 'edge' }
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const MAX_TOKENS_CAP = 4000
+const DEFAULT_MODEL = 'claude-sonnet-5'
 
 const ALLOWED_MODELS = new Set([
+  DEFAULT_MODEL,
   'claude-opus-4-6',
   'claude-opus-4-5',
   'claude-sonnet-4-6',
@@ -16,8 +18,6 @@ const ALLOWED_MODELS = new Set([
   'claude-haiku-3-5-20241022',
   'claude-haiku-3-20240307',
 ])
-
-const DEFAULT_MODEL = 'claude-sonnet-4-5-20250929'
 
 export default async function handler(req) {
   if (req.method !== 'POST') {
@@ -69,7 +69,8 @@ export default async function handler(req) {
       body: JSON.stringify({
         model: resolvedModel,
         max_tokens: tokens,
-        temperature: 0,
+        // Sonnet 5 rejects sampling parameters.
+        ...(resolvedModel === 'claude-sonnet-5' ? {} : { temperature: 0 }),
         system,
         messages,
       }),
