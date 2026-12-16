@@ -8,6 +8,23 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const MAX_TOKENS_CAP = 4000
 const DEFAULT_MODEL = 'claude-sonnet-5'
 
+const object = properties => ({
+  type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+})
+const list = items => ({ type: 'array', items })
+const string = { type: 'string' }
+const labels = list(object({ name: string, evidence: string }))
+const index = { type: 'integer' }
+const schemas = new Map([
+  ['functions', object({
+    summary: string, strengths: string,
+    role_assignments: list(object({ role_index: index, functions: labels, industries: labels })),
+  })],
+  ['knowledge', object({
+    role_assignments: list(object({ role_index: index, knowledge_areas: labels })),
+  })],
+])
+
 const ALLOWED_MODELS = new Set([
   DEFAULT_MODEL,
   'claude-opus-4-6',
@@ -56,7 +73,8 @@ export default async function handler(req) {
   // Use requested model if in whitelist, otherwise fall back to default
   const resolvedModel = ALLOWED_MODELS.has(model) ? model : DEFAULT_MODEL
 
-  const tokens = Math.min(Number(max_tokens) || 2000, MAX_TOKENS_CAP)
+  const schema = resolvedModel === 'claude-sonnet-5' && schemas.get(body.classification)
+  const tokens = Math.min(Number(max_tokens) || 2000, schema ? 8000 : MAX_TOKENS_CAP)
 
   try {
     const response = await fetch(ANTHROPIC_URL, {
@@ -71,6 +89,7 @@ export default async function handler(req) {
         max_tokens: tokens,
         // Sonnet 5 rejects sampling parameters.
         ...(resolvedModel === 'claude-sonnet-5' ? {} : { temperature: 0 }),
+        ...(schema ? { output_config: { effort: 'low', format: { type: 'json_schema', schema } } } : {}),
         system,
         messages,
       }),

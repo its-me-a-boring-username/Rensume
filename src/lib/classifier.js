@@ -397,12 +397,13 @@ function capTopLabels(labels, maxCount) {
   return labels.slice(0, maxCount)
 }
 
-async function callAPI(system, userContent, model) {
+async function callAPI(system, userContent, model, classification, limit = 4000) {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      max_tokens: 2000,
+      max_tokens: limit,
+      classification,
       model,
       system,
       messages: [{ role: 'user', content: userContent }],
@@ -415,7 +416,15 @@ async function callAPI(system, userContent, model) {
   }
 
   const data = await res.json()
+  if (data.stop_reason === 'max_tokens') {
+    if (classification && limit === 4000) {
+      return callAPI(system, userContent, model, classification, 8000)
+    }
+    throw new Error('The response was cut off at the output limit. Try a shorter resume.')
+  }
+  if (data.stop_reason === 'refusal') throw new Error('The model declined this request.')
   const raw = (data.content || [])
+    .filter(b => b.type === 'text')
     .map(b => b.text || '')
     .join('')
     .replace(/```json|```/g, '')
@@ -500,7 +509,7 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
   onProgress('Classifying functions and industries...')
   let shared
   try {
-    shared = await callAPI(buildSharedSystem(patchedFunctionLevels, industries), rolePrompt)
+    shared = await callAPI(buildSharedSystem(patchedFunctionLevels, industries), rolePrompt, undefined, 'functions')
   } catch (e) {
     throw new Error(`Function/industry classification failed: ${e.message || 'unknown error'}`)
   }
@@ -508,7 +517,7 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
   onProgress('Classifying knowledge areas...')
   let kaResult
   try {
-    kaResult = await callAPI(buildKnowledgeAreaSystem(knowledgeAreas), rolePrompt)
+    kaResult = await callAPI(buildKnowledgeAreaSystem(knowledgeAreas), rolePrompt, undefined, 'knowledge')
   } catch (e) {
     throw new Error(`Knowledge area classification failed: ${e.message || 'unknown error'}`)
   }
