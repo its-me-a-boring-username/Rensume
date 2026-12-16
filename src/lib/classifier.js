@@ -446,7 +446,7 @@ function deduplicateParagraphs(text) {
     .join('\n\n')
 }
 
-export async function classifyResume(resumeText, onProgress = () => {}) {
+export async function classifyResume(resumeText, onProgress = () => {}, { includeTitles = false } = {}) {
   if (!resumeText?.trim()) {
     throw new Error('No resume text provided.')
   }
@@ -529,6 +529,7 @@ export async function classifyResume(resumeText, onProgress = () => {}) {
     strengths:       String(shared?.strengths || ''),
     total_years:     totalYears,
     total_months:    totalMonths,
+    ...(includeTitles ? { titles: processedRoles.map(r => r.title).filter(Boolean) } : {}),
     functions,
     knowledge_areas: capTopLabels(knowledgeAreasOut, MAX_KNOWLEDGE_AREAS_RETURNED),
     industries:      capTopLabels(industriesOut,     MAX_INDUSTRIES_RETURNED),

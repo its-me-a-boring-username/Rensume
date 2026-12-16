@@ -8,6 +8,7 @@
     }
   },
   "rewrites": [
+    { "source": "/api/role-finder", "destination": "/api/role-finder" },
     { "source": "/api/chat", "destination": "/api/chat" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
