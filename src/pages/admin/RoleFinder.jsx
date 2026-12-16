@@ -13,7 +13,7 @@ async function request(token, body) {
     headers:{ Authorization:'Bearer '+token, 'Content-Type':'application/json' },
     body:body && JSON.stringify(body),
   })
-  const data = await res.json()
+  const data = await res.json().catch(()=>{throw Error('Search service unavailable. Please retry.')})
   if (!res.ok) throw Error(data.error || 'Search unavailable')
   return data
 }
@@ -38,10 +38,26 @@ function Workspace({token}) {
   const [error,setError] = useState('')
   const [status,setStatus] = useState('')
   const [rows,setRows] = useState([])
-  const [recent,setRecent] = useState(false)
+  const [hours,setHours] = useState(168)
+  const [snapshot,setSnapshot] = useState(null)
+  const [limit,setLimit] = useState(25)
+  const [recent,setRecent] = useState(true)
   const matches = card ? rank(rows,card,input) : []
-  if (recent) matches.sort((a,b)=>b.seen-a.seen)
+  if (recent) matches.sort((a,b)=>(b.posted||0)-(a.posted||0))
 
+  function clearSearch() {
+    setRows(old=>old.filter(row=>row.source==='manual'))
+    setSnapshot(null)
+    setStatus('')
+    setLimit(25)
+    setError('')
+  }
+  function titleOnly() {
+    setInput({ titles:'manager', location:'', skills:'', excluded:'' })
+    setCard({ functions:[], knowledge_areas:[], industries:[] })
+    setResume('')
+    setError('')
+  }
   async function perform(task) {
     setError('')
     try { await task() }
@@ -69,18 +85,36 @@ function Workspace({token}) {
     setCard(result)
     setResume('')
   }
-  async function search() {
-    setBusy('Checking feeds…')
-    const {results} = await request(token,{ query:queryFor(input), feeds:feeds.split(/\s+/).filter(Boolean) })
-    const found = []
-    let failed = 0
-    for (const result of results) {
-      if (result.error) { failed++; continue }
-      try { found.push(...parseFeed(result)) } catch { failed++ }
+  async function search(more = false) {
+    setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
+    const {titles, location, excluded} = input
+    const offset = more ? snapshot.loaded : 0
+    const data = await request(token,{provider:'stapply',titles,location,excluded,hours,offset})
+    if (more && (data.generated !== snapshot.generated ||
+        data.unavailable.join() !== snapshot.unavailable.join())) {
+      clearSearch()
+      throw Error('The available job data changed. Run the search again.')
     }
-    setRows(old=>[...old.filter(row=>row.source==='manual'),...found])
-    setStatus(results.length-failed+' of '+results.length+' feeds read · '+found.length+' ATS links before filtering. '+(failed?'Some feeds were unavailable. ':'')+
-      (!found.length?'Try a Google search below and paste a posting.':''))
+    const found = [...data.rows]
+    if (!more) {
+      setLimit(25)
+      setStatus('')
+      if (feeds.trim()) {
+        try {
+          const {results} = await request(token,{ query:queryFor(input), feeds:feeds.trim().split(/\s+/) })
+          let failed = 0
+          for (const feed of results) {
+            try {
+              if (feed.error) throw Error()
+              found.push(...parseFeed(feed))
+            } catch { failed++ }
+          }
+          setStatus(failed ? failed+' Google feeds unavailable.' : 'Google Alerts included.')
+        } catch(e) { setStatus('Google Alerts unavailable. '+e.message) }
+      }
+    } else setLimit(n=>n+25)
+    setRows(old=>[...old.filter(row=>more || row.source==='manual'),...found])
+    setSnapshot({generated:data.generated, unavailable:data.unavailable, total:data.total, loaded:offset+data.rows.length})
   }
   function manual(e) {
     e.preventDefault()
@@ -94,12 +128,15 @@ function Workspace({token}) {
   }
   return <main className="finder">
     <header><div><small>RENSUME / ADMIN</small><h1>Role Finder</h1></div>
-      {card && <button disabled={!!busy} onClick={()=>{setCard(null);setRows([]);setStatus('');setError('')}}>Start over</button>}
+      {card && <button disabled={!!busy} onClick={()=>{clearSearch();setCard(null);setRows([]);setFeeds('');setHours(168)}}>Start over</button>}
     </header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">{busy}</p>}
     {!card ? <section>
-      <h2>Build your search</h2>
+      <h2>Find open roles</h2>
+      <p>Search Ashby and Rippling by title without uploading a resume.</p>
+      <button className="primary" disabled={!!busy} onClick={titleOnly}>Search by title →</button>
+      <h3>Or personalize your results</h3>
       <p>Upload a PDF or paste resume text. Rensume sends the text to its existing AI classifier. Role Finder keeps results in this tab and doesn’t save your resume.</p>
       <input aria-label="Resume PDF" type="file" accept=".pdf" disabled={!!busy} onChange={e=>{
         const file=e.target.files[0]
@@ -110,21 +147,42 @@ function Workspace({token}) {
     </section> : <div className="finder-grid">
       <section><h2>Search criteria</h2>
         {Object.entries({functions:'Function levels',knowledge_areas:'Knowledge areas',industries:'Industries'}).map(([key,name])=>
-          <div key={key}><h3>{name}</h3>{card[key].map(x=><span key={x.name}>{x.name}</span>)}</div>)}
-        {Object.entries({titles:'Target titles',skills:'Skills and keywords',excluded:'Exclude titles containing',location:'Required location or work mode'}).map(([key,name])=>
-          <label key={key}>{name}<textarea rows={key==='location'?1:2} value={input[key]} disabled={!!busy}
-            onChange={e=>setInput({...input,[key]:e.target.value})}/></label>)}
-        <p>Separate terms with commas. Leave location blank for all roles. Filters apply to titles and snippets, which can omit location.</p>
-        <label>Google Alerts RSS links (optional)<textarea rows={2} value={feeds} placeholder="One feed URL per line" onChange={e=>setFeeds(e.target.value)}/></label>
-        <p>Bing receives this title and location query for each ATS. Skills and classifications stay in this tab.</p>
-        <code>{queryFor(input)}</code>
-        <button className="primary" disabled={!!busy || !queryFor(input)} onClick={()=>perform(search)}>Find roles →</button>
+          card[key].length>0 && <div key={key}><h3>{name}</h3>{card[key].map(x=><span key={x.name}>{x.name}</span>)}</div>)}
+        <form onSubmit={e=>{e.preventDefault();perform(()=>search())}}>
+          <label>Target titles<input required placeholder="Manager, investigator" value={input.titles} disabled={!!busy}
+            onChange={e=>{clearSearch();setInput({...input,titles:e.target.value})}}/></label>
+          <p>Separate titles with commas. A single word matches anywhere in the title.</p>
+          <label>Posted within
+            <select value={hours} disabled={!!busy} onChange={e=>{clearSearch();setHours(Number(e.target.value))}}>
+              <option value={24}>24 hours</option><option value={48}>48 hours</option>
+              <option value={72}>72 hours</option><option value={168}>7 days</option><option value={0}>All dates</option>
+            </select>
+          </label>
+          {Object.entries({location:'Location or work mode',excluded:'Exclude titles containing',skills:'Skills and keywords for ranking'}).map(([key,name])=>
+            <label key={key}>{name}<textarea rows={key==='skills'?3:1} value={input[key]} disabled={!!busy}
+              placeholder={key==='location'?'Any location':key==='excluded'?'Attorney, counsel':'Payments, compliance'}
+              onChange={e=>{if(key!=='skills') clearSearch();setInput({...input,[key]:e.target.value})}}/></label>)}
+          <p>Searches use public job data from <a href="https://data.stapply.ai/" target="_blank" rel="noreferrer">Stapply</a>. Titles, location and exclusions go to Rensume. Skills and classifications are compared locally with listing details. Some roles lack work mode information.</p>
+          <details><summary>Optional Google Alerts</summary>
+            <label>RSS links<textarea rows={2} value={feeds} disabled={!!busy} placeholder="One feed URL per line" onChange={e=>{clearSearch();setFeeds(e.target.value)}}/></label>
+            <p>Feed entries and pasted jobs have no verified posting date and are separate from the Stapply date filter.</p>
+          </details>
+          <button type="submit" className="primary" disabled={!!busy || !queryFor(input)}>Find roles →</button>
+        </form>
       </section>
       <div><section>
-        <header><h2>{matches.length} matches</h2><select aria-label="Sort matches" value={recent?'date':'fit'} onChange={e=>setRecent(e.target.value==='date')}>
-          <option value="fit">Best match</option><option value="date">Newest feed entry</option></select></header>
-        <p role="status">{status || 'Check Bing and any supplied Google Alerts feeds, or paste a posting to compare.'}</p>
-        {rows.length>0 && !matches.length && <p>Try clearing the location or adjusting your titles and skills.</p>}
+        <header><h2>{snapshot ? snapshot.total.toLocaleString()+' Stapply matches' : matches.length?'Added roles':'Discover open roles'}</h2>
+          <select aria-label="Sort matches" value={recent?'date':'fit'} onChange={e=>setRecent(e.target.value==='date')}>
+          <option value="date">Newest posted</option><option value="fit">Best match loaded</option></select></header>
+        {snapshot && <>
+          <p role="status">Snapshot · {new Date(snapshot.generated).toLocaleString()}<br/>
+            {snapshot.loaded.toLocaleString()} Stapply roles loaded · Showing {Math.min(limit,matches.length)} of {matches.length} combined matches</p>
+          {snapshot.unavailable.length>0 && <p role="alert">Partial results. Unavailable sources: {snapshot.unavailable.join(', ')}.</p>}
+          {Date.now()-Date.parse(snapshot.generated)>86400000 && <p role="alert">This snapshot is over 24 hours old. Newer postings may be missing.</p>}
+          {snapshot.total===0 && <p>Try a longer date range, a shorter title or clearing the location filter.</p>}
+        </>}
+        {status && <p>{status}</p>}
+        {!snapshot && <p>Search daily Ashby and Rippling snapshots, or add a posting below.</p>}
         <details><summary>Search Google or check a posting</summary>
           {['jobs.ashbyhq.com','ats.rippling.com','myworkdayjobs.com','myworkdaysite.com'].map(site=>
             <p key={site}><a target="_blank" rel="noreferrer" href={'https://www.google.com/search?q='+encodeURIComponent('site:'+site+' '+queryFor(input))}>{site} ↗</a></p>)}
@@ -136,14 +194,21 @@ function Workspace({token}) {
           </form>
         </details>
       </section>
-      {matches.map(job=><section key={job.id}>
-        <header><small>{job.id.split(':').slice(0,2).join(' / ')}</small><strong>{job.score} / 100</strong></header>
+      {matches.slice(0,limit).map(job=><section key={job.id}>
+        <header><small>{job.id.split(':').slice(0,2).join(' / ')}</small>
+          {(input.skills.trim() || card.functions.length>0) && <strong>{job.score} / 100</strong>}</header>
         <h2><a href={job.url} target="_blank" rel="noreferrer">{job.title} ↗</a></h2>
         {[...job.sources].map(s=><span key={s}>{s}</span>)}
+        {job.company && <p>{job.company} · {job.location || 'Location unavailable'}</p>}
+        {job.posted>0 && <small>Posted {new Date(job.posted).toLocaleString()} </small>}
+        {job.first>0 && <small> · First seen by Stapply {new Date(job.first).toLocaleDateString()}</small>}
         {job.seen>0 && <small>Feed entry · {new Date(job.seen).toLocaleDateString()}</small>}
-        <p>{job.text.slice(0,320)}</p>
+        {job.text && <p>{job.text.slice(0,320)}</p>}
         <strong>Matched on</strong> {job.reasons.join(', ')}
-      </section>)}</div>
+      </section>)}
+      {limit<matches.length ? <button onClick={()=>setLimit(n=>n+25)}>Show more matches</button>
+        : snapshot && snapshot.loaded<snapshot.total && <button disabled={!!busy} onClick={()=>perform(()=>search(true))}>Load more postings</button>}
+      </div>
     </div>}
   </main>
 }

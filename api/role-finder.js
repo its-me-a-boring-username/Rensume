@@ -1,4 +1,6 @@
-export const config = { runtime: 'edge' }
+import { discover } from '../src/lib/stapply.js'
+
+export default { fetch: handler }
 
 const sites = ['jobs.ashbyhq.com', 'ats.rippling.com', 'myworkdayjobs.com', 'myworkdaysite.com']
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -15,7 +17,7 @@ async function readFeed(url, source) {
   }
 }
 
-export default async function handler(req) {
+export async function handler(req) {
   const authorization = req.headers.get('authorization')
   if (!authorization?.startsWith('Bearer ')) return reply({ error: 'Sign in again.' }, 401)
   try {
@@ -33,13 +35,21 @@ export default async function handler(req) {
   if (req.method === 'GET') return reply({ allowed: true })
   if (req.method !== 'POST') return reply({}, 405)
   const body = await req.json().catch(() => null)
+  if (body?.provider === 'stapply') {
+    if (['titles','location','excluded'].some(key=>typeof body[key] !== 'string' || body[key].length>500)
+        || !/[\p{L}\p{N}]/u.test(body.titles) || ![0,24,48,72,168].includes(body.hours)
+        || !Number.isSafeInteger(body.offset) || body.offset < 0)
+      return reply({error:'Check the title, location and posting date filters.'},400)
+    try { return reply(await discover(body)) }
+    catch { return reply({error:'Stapply snapshots are unavailable. Please retry in a few minutes.'},503) }
+  }
   const feeds = body?.feeds
   if (!Array.isArray(feeds) || feeds.length > 8 ||
       feeds.some(url => typeof url !== 'string' || !/^https:\/\/www\.google\.com\/alerts\/feeds\/\d+\/\d+$/.test(url)) ||
       typeof body.query !== 'string' || !body.query.trim() || body.query.length > 400)
     return reply({ error: 'Check the search terms and up to eight Google Alerts feed URLs.' }, 400)
   return reply({ results: await Promise.all([
-    ...sites.map(site => readFeed('https://www.bing.com/search?' +
+    ...(body.bing ? sites : []).map(site => readFeed('https://www.bing.com/search?' +
       new URLSearchParams({ q: 'site:' + site + ' ' + body.query, format: 'rss' }), 'bing')),
     ...feeds.map(url => readFeed(url, 'google')),
   ]) })

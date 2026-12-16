@@ -1,6 +1,32 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import handler from './api/role-finder.js'
+import { handler } from './api/role-finder.js'
+import { filterJobs } from './src/lib/stapply.js'
+
+test('Stapply matches a whole title word, filters dates and deadlines, then sorts newest first',()=>{
+  const now = Date.parse('2026-12-16T12:00:00Z')
+  const hour = 3600000
+  const job = {id:'ashby:example:a',title:'Senior Operations Manager',location:'Remote · US',posted:now-hour}
+  const rows = [
+    {...job,posted:now-25*hour}, {...job,posted:0}, {...job,posted:now+hour},
+    {...job,title:'Operations Managerial Assistant'}, {...job,deadline:now-1},
+    {...job,id:'ashby:example:b',title:'Sales Manager'}, {...job,id:'ashby:example:c',location:'Boston'}, job,
+  ]
+  const criteria = {titles:'manager',hours:24,location:'remote',excluded:'sales'}
+  assert.deepEqual(filterJobs(rows,criteria,now),[job])
+  assert.deepEqual(filterJobs(rows,{...criteria,hours:0},now),[job,rows[0],rows[1]])
+  assert.equal(filterJobs(rows,{...criteria,location:'',excluded:''},now).length,3)
+})
+
+test('Stapply and Google sightings merge under a single ATS job',()=>{
+  const job = {id:'ashby:acme:abc',source:'stapply',title:'Payments Specialist',text:'Operations',location:'Remote'}
+  const input = {titles:'payments analyst',skills:'',location:'remote',excluded:'',hours:0}
+  const found = filterJobs([{...job,posted:0}],input)
+  assert.equal(found.length,1)
+  const ranked = rank([...found,{...job,source:'google'}],{functions:[],knowledge_areas:[],industries:[]},input)
+  assert.equal(ranked.length,1)
+  assert.deepEqual([...ranked[0].sources],['stapply','google'])
+})
 import { defaults, posting, rank, queryFor } from './src/lib/roleFinder.js'
 
 test('only verified admin may access feeds',async t=>{

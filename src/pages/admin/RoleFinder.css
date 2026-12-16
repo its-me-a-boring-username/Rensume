@@ -1,3 +1,6 @@
+.finder label select {display:block;margin-top:7px;width:100%}
+.finder details {margin:12px 0}
+.finder h2 {overflow-wrap:anywhere}
 .finder {max-width:1120px;margin:auto;font:14px/1.55 system-ui;color:#271e1b}
 .finder header {display:flex;justify-content:space-between;align-items:center;gap:12px}
 .finder h1 {font-size:32px;font-weight:700;letter-spacing:-1px;margin:0 0 18px}

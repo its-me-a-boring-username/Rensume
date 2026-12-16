@@ -11,9 +11,17 @@ const groups = [
   ['data analysis','analytics','reporting'], ['project manager','project management'],
 ]
 const clean = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const contains = (s, term) => (' '+clean(s)+' ').includes(' '+clean(term)+' ')
+export const contains = (s, term) => (' '+clean(s)+' ').includes(' '+clean(term)+' ')
 export const terms = s => [...new Set(s.split(',').map(t=>t.trim()).filter(Boolean))]
 const related = term => groups.filter(g=>g.includes(clean(term))).flat()
+export function titleMatcher(titles) {
+  const rules = terms(titles).map(clean).filter(Boolean).map(title =>
+    title.split(' ').map(word=>[word,...related(word)].map(t=>' '+clean(t)+' ')))
+  return value => {
+    const padded = ' '+clean(value)+' '
+    return rules.some(rule=>rule.every(options=>options.some(t=>padded.includes(t))))
+  }
+}
 export function defaults(card, text) {
   return {
     titles: [...new Set(card.titles)].slice(0,5).join(', '),
@@ -68,15 +76,22 @@ export function parseFeed({xml,source}) {
 export function rank(rows, card, input) {
   const unique = new Map()
   for (const row of rows) {
-    const job = unique.get(row.id) || {...row, sources:new Set()}
+    const existing = unique.get(row.id)
+    const job = existing || {...row, sources:new Set()}
+    if (existing && row.source==='stapply') {
+      const {text,seen} = existing
+      Object.assign(job,row)
+      job.seen = seen
+      if (text.length > job.text.length) job.text = text
+    }
     job.sources.add(row.source)
     if (row.text.length > job.text.length) job.text = row.text
-    job.seen = Math.max(job.seen,row.seen)
+    job.seen = Math.max(job.seen || 0,row.seen || 0)
     unique.set(row.id,job)
   }
   const hits = (labels,text) => labels.filter(label=>[label,...related(label)].some(t=>contains(text,t)))
   return [...unique.values()].flatMap(job=>{
-    const body = job.title+' '+job.text
+    const body = job.title+' '+job.text+' '+(job.location || '')
     if (terms(input.excluded).some(t=>contains(job.title,t))) return []
     if (input.location.trim() && !contains(body,input.location)) return []
     const target = terms(input.titles).find(t=>contains(job.title,t))
@@ -88,5 +103,5 @@ export function rank(rows, card, input) {
       .flatMap(list=>hits(list.map(x=>x.name),body))
     return [{...job, score:(target?50:similar?35:0)+Math.min(35,skills.length*10)+Math.min(15,labels.length*5),
       reasons:[target || (similar?'Related title':''),...skills,...labels].filter(Boolean)}]
-  }).sort((a,b)=>b.score-a.score || b.seen-a.seen)
+  }).sort((a,b)=>b.score-a.score || (b.posted||0)-(a.posted||0) || (b.seen||0)-(a.seen||0))
 }
