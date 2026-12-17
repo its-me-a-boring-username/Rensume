@@ -4,6 +4,7 @@ import worker from 'pdfjs-dist/build/pdf.worker?url'
 import { classifyResume } from '../../lib/classifier'
 import { defaults, queryFor, parseFeed, rank, posting } from '../../lib/roleFinder'
 import './RoleFinder.css'
+import { types, selectTitles } from '../../lib/titlePlan.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -29,10 +30,49 @@ export default function RoleFinder({token}) {
   return access === 'ok' ? <Workspace token={token}/> : <p>{access || 'Checking admin access…'}</p>
 }
 
+function originLabel(plan, origin) {
+  const name = id=>plan.sources.find(r=>r.role_index===id)?.title
+  return name(origin.role) + (origin.levelRole===origin.role ? '' : ' + '+name(origin.levelRole))
+}
+
+function TitleReview({plan,enabled,toggle,busy}) {
+  return <div className="title-review">
+    <details><summary>Historical titles ({plan.sources.length})</summary>
+      {plan.sources.map(({role_index,title,parts,functions})=><div key={role_index}>
+        <h3>{title}</h3>
+        {parts ? <>
+          {Object.entries({seniority:'Seniority',designation:'Role',specialization:'Specialization',
+            general:'Broader specialization',alternatives:'Role synonyms',synonyms:'Specialization synonyms'})
+            .map(([k,label])=>parts[k]?.length>0 && <div key={k}>{label} · {Array.isArray(parts[k])?parts[k].join(', '):parts[k]}</div>)}
+        </> : <p>Expansion unavailable. Original title and individual words retained.</p>}
+        <small>{functions.join(' · ') || 'No classified function level'}</small>
+      </div>)}
+    </details>
+    <h3>Search by match type</h3>
+    <p>Choose groups to include. Expand a group to see titles and their sources.</p>
+    {types.map(type=>{
+      const items = selectTitles(plan,[type])
+      return <div key={type} className="title-group">
+        <input type="checkbox" aria-label={type} checked={!!items.length && enabled.includes(type)}
+          disabled={!!busy || !items.length} onChange={()=>toggle(type)}/>
+        <details><summary>{type} ({items.length})</summary>
+          {items.map(item=><div key={item.title}>{item.title}
+            <small>{item.origins.map(o=>originLabel(plan,o)).join(' · ')}</small>
+          </div>)}
+        </details>
+      </div>
+    })}
+  </div>
+}
+
 function Workspace({token}) {
   const [resume,setResume] = useState('')
   const [card,setCard] = useState(null)
-  const [input,setInput] = useState({})
+  const [criteria,setInput] = useState({})
+  const [enabled,setEnabled] = useState([])
+  const [custom,setCustom] = useState(false)
+  const plan = card?.titlePlan?.entries.length ? card.titlePlan : null
+  const input = plan && !custom ? {...criteria,searchTitles:selectTitles(plan,enabled)} : criteria
   const [feeds,setFeeds] = useState('')
   const [busy,setBusy] = useState('')
   const [error,setError] = useState('')
@@ -82,6 +122,8 @@ function Workspace({token}) {
   async function analyze() {
     const result = await classifyResume(resume,setBusy,{includeTitles:true})
     setInput(defaults(result,resume))
+    setEnabled(types.slice(0,4))
+    setCustom(false)
     setCard(result)
     setResume('')
   }
@@ -89,7 +131,8 @@ function Workspace({token}) {
     setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
     const {titles, location, excluded} = input
     const offset = more ? snapshot.loaded : 0
-    const data = await request(token,{provider:'stapply',titles,location,excluded,hours,offset})
+    const searchTitles = input.searchTitles?.map(({title,exact})=>({title,exact}))
+    const data = await request(token,{provider:'stapply',titles,searchTitles,location,excluded,hours,offset})
     if (more && (data.generated !== snapshot.generated ||
         data.unavailable.join() !== snapshot.unavailable.join())) {
       clearSearch()
@@ -149,9 +192,20 @@ function Workspace({token}) {
         {Object.entries({functions:'Function levels',knowledge_areas:'Knowledge areas',industries:'Industries'}).map(([key,name])=>
           card[key].length>0 && <div key={key}><h3>{name}</h3>{card[key].map(x=><span key={x.name}>{x.name}</span>)}</div>)}
         <form onSubmit={e=>{e.preventDefault();perform(()=>search())}}>
-          <label>Target titles<input required placeholder="Manager, investigator" value={input.titles} disabled={!!busy}
-            onChange={e=>{clearSearch();setInput({...input,titles:e.target.value})}}/></label>
-          <p>Separate titles with commas. A single word matches anywhere in the title.</p>
+          {plan && <button type="button" disabled={!!busy} onClick={()=>{clearSearch();setCustom(!custom)}}>
+            {custom?'Use resume titles':'Enter titles manually'}</button>}
+          {input.searchTitles ? <>
+            {plan.sources.some(r=>!r.parts) && <p role="alert">Some titles could not be expanded. Review historical titles below.</p>}
+            <TitleReview plan={plan} enabled={enabled} busy={busy} toggle={type=>{
+              clearSearch()
+              setEnabled(enabled.includes(type)?enabled.filter(t=>t!==type):[...enabled,type])
+            }}/>
+            <strong>{input.searchTitles.length} unique search titles</strong>
+          </> : <>
+            <label>Target titles<input required placeholder="Manager, investigator" value={input.titles} disabled={!!busy}
+              onChange={e=>{clearSearch();setInput({...criteria,titles:e.target.value})}}/></label>
+            <p>Separate titles with commas. A single word matches anywhere in the title.</p>
+          </>}
           <label>Posted within
             <select value={hours} disabled={!!busy} onChange={e=>{clearSearch();setHours(Number(e.target.value))}}>
               <option value={24}>24 hours</option><option value={48}>48 hours</option>
@@ -161,7 +215,7 @@ function Workspace({token}) {
           {Object.entries({location:'Location or work mode',excluded:'Exclude titles containing',skills:'Skills and keywords for ranking'}).map(([key,name])=>
             <label key={key}>{name}<textarea rows={key==='skills'?3:1} value={input[key]} disabled={!!busy}
               placeholder={key==='location'?'Any location':key==='excluded'?'Attorney, counsel':'Payments, compliance'}
-              onChange={e=>{if(key!=='skills') clearSearch();setInput({...input,[key]:e.target.value})}}/></label>)}
+              onChange={e=>{if(key!=='skills') clearSearch();setInput({...criteria,[key]:e.target.value})}}/></label>)}
           <p>Searches use public job data from <a href="https://data.stapply.ai/" target="_blank" rel="noreferrer">Stapply</a>. Titles, location and exclusions go to Rensume. Skills and classifications are compared locally with listing details. Some roles lack work mode information.</p>
           <details><summary>Optional Google Alerts</summary>
             <label>RSS links<textarea rows={2} value={feeds} disabled={!!busy} placeholder="One feed URL per line" onChange={e=>{clearSearch();setFeeds(e.target.value)}}/></label>
@@ -196,7 +250,11 @@ function Workspace({token}) {
       </section>
       {matches.slice(0,limit).map(job=><section key={job.id}>
         <header><small>{job.id.split(':').slice(0,2).join(' / ')}</small>
-          {(input.skills.trim() || card.functions.length>0) && <strong>{job.score} / 100</strong>}</header>
+          </header>
+        {job.matchTypes.map(type=><span key={type}>{type}</span>)}
+        {job.origins.length>0 && <details><summary>Why this title matched</summary>
+          {[...new Set(job.origins.map(o=>o.type+' · '+originLabel(plan,o)))].map(label=><p key={label}>{label}</p>)}
+        </details>}
         <h2><a href={job.url} target="_blank" rel="noreferrer">{job.title} ↗</a></h2>
         {[...job.sources].map(s=><span key={s}>{s}</span>)}
         {job.company && <p>{job.company} · {job.location || 'Location unavailable'}</p>}

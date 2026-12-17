@@ -1,5 +1,6 @@
 import { parquetReadObjects } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
+import { compileTitles } from './titlePlan.js'
 import { posting, terms, titleMatcher, contains } from './roleFinder.js'
 
 const base = 'https://storage.stapply.ai/jobs/v1/'
@@ -69,7 +70,8 @@ async function board(source, info) {
 }
 
 export function filterJobs(rows, criteria, now = Date.now()) {
-  const match = titleMatcher(criteria.titles)
+  const generated = criteria.searchTitles && compileTitles(criteria.searchTitles)
+  const match = generated ? title=>generated(title).length : titleMatcher(criteria.titles)
   const excluded = terms(criteria.excluded)
   const cutoff = criteria.hours ? now - criteria.hours*3600000 : 0
   return rows.filter(job => {

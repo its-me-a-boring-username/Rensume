@@ -1,4 +1,5 @@
 // src/lib/classifier.js
+import { titleRoles, titlePrompt, buildPlan } from './titlePlan.js'
 // Rensume live classifier.
 // Flow: extract roles -> classify role-level labels/evidence -> deterministic month aggregation in code.
 
@@ -533,12 +534,27 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
   const industriesOut   = convertMonthsToYears(aggregateRoleAssignments(rolePayload.roles, sharedAssignments, 'industries',      industryNames, MAX_INDUSTRY_EVIDENCE_CHARS, MAX_INDUSTRY_EVIDENCE_LINES, 'tenure', 'industry'))
   const knowledgeAreasOut = convertMonthsToYears(aggregateRoleAssignments(rolePayload.roles, kaAssignments,   'knowledge_areas', knowledgeAreaNames, MAX_EVIDENCE_CHARS, MAX_EVIDENCE_SNIPPETS_PER_LABEL, 'relevancy'))
 
+  let titlePlan
+  if (includeTitles) {
+    onProgress('Interpreting titles and building searches…')
+    const roles = titleRoles(processedRoles, sharedAssignments, functionNames)
+    let rows = []
+    if (roles.length) {
+      try {
+        const data = await callAPI(titlePrompt, JSON.stringify(roles), undefined, 'titles', 8000)
+        if (Array.isArray(data.roles)) rows = data.roles
+      } catch {
+        // Preserve original titles for discovery if the optional expansion fails.
+      }
+    }
+    titlePlan = buildPlan(roles, rows)
+  }
   return {
     summary:         String(shared?.summary || ''),
     strengths:       String(shared?.strengths || ''),
     total_years:     totalYears,
     total_months:    totalMonths,
-    ...(includeTitles ? { titles: processedRoles.map(r => r.title).filter(Boolean) } : {}),
+    ...(includeTitles ? { titles: titlePlan.sources.map(r=>r.title), titlePlan } : {}),
     functions,
     knowledge_areas: capTopLabels(knowledgeAreasOut, MAX_KNOWLEDGE_AREAS_RETURNED),
     industries:      capTopLabels(industriesOut,     MAX_INDUSTRIES_RETURNED),

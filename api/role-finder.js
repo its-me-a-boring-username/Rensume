@@ -36,8 +36,14 @@ export async function handler(req) {
   if (req.method !== 'POST') return reply({}, 405)
   const body = await req.json().catch(() => null)
   if (body?.provider === 'stapply') {
-    if (['titles','location','excluded'].some(key=>typeof body[key] !== 'string' || body[key].length>500)
-        || !/[\p{L}\p{N}]/u.test(body.titles) || ![0,24,48,72,168].includes(body.hours)
+    const plan = body.searchTitles
+    const validTitles = plan === undefined
+      ? typeof body.titles==='string' && body.titles.length<=500 && /[\p{L}\p{N}]/u.test(body.titles)
+      : Array.isArray(plan) && plan.length>0 && plan.length<=2000 && plan.every(entry=>
+          typeof entry?.title==='string' && entry.title.length<=160 && /[\p{L}]/u.test(entry.title)
+          && typeof entry.exact==='boolean')
+    if (['location','excluded'].some(key=>typeof body[key] !== 'string' || body[key].length>500)
+        || !validTitles || ![0,24,48,72,168].includes(body.hours)
         || !Number.isSafeInteger(body.offset) || body.offset < 0)
       return reply({error:'Check the title, location and posting date filters.'},400)
     try { return reply(await discover(body)) }

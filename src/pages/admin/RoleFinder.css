@@ -19,4 +19,10 @@
 .finder button:disabled {opacity:.55;cursor:default}
 .finder span {display:inline-block;background:#f2e7e9;color:#71314b;font-size:12px;border-radius:12px;padding:3px 9px;margin:5px 5px 0 0}
 .finder code {font-size:12px}
+.finder .title-review {margin-top:14px}
+.finder .title-group {display:flex;align-items:flex-start;gap:10px;margin:8px 0}
+.finder .title-group input {width:16px;height:16px;margin:3px 0;accent-color:#873956;flex:none}
+.finder .title-group details {margin:0;min-width:0}
+.finder .title-group details div {padding:7px 0;border-bottom:1px solid #dfd6cc}
+.finder .title-group small {display:block;font-weight:400}
 @media(max-width:800px){.finder-grid{grid-template-columns:1fr}}

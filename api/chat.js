@@ -16,6 +16,12 @@ const string = { type: 'string' }
 const labels = list(object({ name: string, evidence: string }))
 const index = { type: 'integer' }
 const schemas = new Map([
+  ['titles', object({ roles: list(object({
+    role_index: index, seniority: string, designation: string, specialization: string,
+    synonyms: list(string), alternatives: list(string), general: string,
+    equivalent: list(string), adjacent: list(string), transferable: list(string),
+    broad: list(string), compatible: list(index),
+  })) })],
   ['functions', object({
     summary: string, strengths: string,
     role_assignments: list(object({ role_index: index, functions: labels, industries: labels })),
