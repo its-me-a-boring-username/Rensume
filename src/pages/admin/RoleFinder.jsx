@@ -120,14 +120,14 @@ function History({plan}) {
 
 function Landscape() {
   return <svg className="rf-landscape" viewBox="0 0 600 180" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-    <circle cx="438" cy="80" r="49" fill="#edaa73"/>
-    <path d="M0 185Q95 85 207 118T397 105T600 64V185" fill="#f4d9bc"/>
-    <path d="M0 186C129 184 228 40 370 118S526 123 600 72V185" fill="#eab287"/>
-    <path d="M90 188C268 165 290 86 406 131S536 91 600 105V185" fill="#d88858"/>
-    <path d="M222 185Q341 137 409 150T600 112V185" fill="#a95432"/>
+    <circle cx="438" cy="80" r="49" fill="#dc8ca5"/>
+    <path d="M0 185Q95 85 207 118T397 105T600 64V185" fill="#efd4dc"/>
+    <path d="M0 186C129 184 228 40 370 118S526 123 600 72V185" fill="#dca0b4"/>
+    <path d="M90 188C268 165 290 86 406 131S536 91 600 105V185" fill="#b95d80"/>
+    <path d="M222 185Q341 137 409 150T600 112V185" fill="#904060"/>
     {Array.from({length:14},(_,i)=><path key={i} d={'M 0 '+(108+i*5)+' C 155 '+(20+i*7)+' 250 '+(236+i*4)+' 600 '+(50+i*10)}
       stroke="#fff" strokeOpacity=".43" strokeWidth="1.1" fill="none"/>)}
-    <path d="M307 53q9 -1 14 6q5 -8 15 -9m-61 20q6 0 10 5q4 -6 11 -7m60 -34q6 0 9 4q4 -5 10 -6" stroke="#934529" strokeWidth="2" fill="none" strokeLinecap="round"/>
+    <path d="M307 53q9 -1 14 6q5 -8 15 -9m-61 20q6 0 10 5q4 -6 11 -7m60 -34q6 0 9 4q4 -5 10 -6" stroke="#7a3452" strokeWidth="2" fill="none" strokeLinecap="round"/>
   </svg>
 }
 

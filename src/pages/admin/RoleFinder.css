@@ -1,10 +1,11 @@
 .rf-shell {
-  --ink:#252320;
-  --muted:#706c66;
-  --line:#e5e2dc;
-  --accent:#ae552a;
-  --wash:#fcf0e7;
-  --canvas:#f8f8f6;
+  --ink:#2c3038;
+  --muted:#706050;
+  --line:#e8e4de;
+  --accent:#904060;
+  --accent-dark:#7a3452;
+  --wash:#f5eaf0;
+  --canvas:#faf8f4;
   background:var(--canvas);
   color:var(--ink);
   font:14px/1.5 "Inter Variable",system-ui,sans-serif;
@@ -15,7 +16,7 @@
   font-variant-numeric:tabular-nums;
 }
 .rf-shell svg:not(.rf-landscape) {width:18px;height:18px;flex:none;stroke-width:1.8}
-.rf-shell :is(button,input,textarea,select,a,summary):focus-visible {outline:3px solid #e7aa83;outline-offset:2px}
+.rf-shell :is(button,input,textarea,select,a,summary):focus-visible {outline:3px solid #c87090;outline-offset:2px}
 .rf-shell :is(button,summary,select,input[type=checkbox]) {cursor:pointer}
 .rf-shell :is(button,input,select,textarea):disabled {opacity:.54;cursor:default}
 .rf-shell button {display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;font-weight:550}
@@ -24,18 +25,18 @@
   background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:25px 15px 17px;
 }
 .rf-brand {display:flex;align-items:center;gap:12px;padding:0 9px;font:700 21px/1.15 Georgia,serif;letter-spacing:-.025em}
-.rf-brand b {display:grid;place-items:center;background:linear-gradient(145deg,#ca7b46,#a24a24);border-radius:11px;color:white;width:37px;height:37px;flex:none;font-size:23px}
+.rf-brand b {display:grid;place-items:center;background:linear-gradient(145deg,#b4587b,#7a3452);border-radius:11px;color:white;width:37px;height:37px;flex:none;font-size:23px}
 .rf-brand small {display:block;font:450 12px/1.3 "Inter Variable",sans-serif;color:var(--muted);letter-spacing:.01em;margin-top:3px}
 .rf-sidebar nav {flex:1;margin:10px 0 30px}
-.rf-nav-group {text-transform:uppercase;font-weight:620;font-size:10px;letter-spacing:.12em;color:#827d76;margin:29px 12px 10px}
-.rf-sidebar nav a,.rf-sidebar .rf-signout {display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:11px 12px;border-radius:8px;margin-top:3px;color:#534f49;font-weight:520}
+.rf-nav-group {text-transform:uppercase;font-weight:620;font-size:10px;letter-spacing:.12em;color:#706050;margin:29px 12px 10px}
+.rf-sidebar nav a,.rf-sidebar .rf-signout {display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:11px 12px;border-radius:8px;margin-top:3px;color:#404850;font-weight:520}
 .rf-sidebar nav a:hover,.rf-sidebar .rf-signout:hover {background:var(--canvas)}
-.rf-sidebar nav a.active {color:#a04b22;background:var(--wash);font-weight:620}
+.rf-sidebar nav a.active {color:var(--accent-dark);background:var(--wash);font-weight:620}
 .rf-sidebar .rf-signout {border-top:1px solid var(--line);border-radius:0;padding-top:17px}
 .rf-body {min-width:0}
 .rf-bar {height:66px;display:flex;align-items:center;gap:12px;padding:0 clamp(18px,3vw,54px);border-bottom:1px solid var(--line);color:var(--muted);font-size:13px;background:#fff}
 .rf-bar b {color:var(--ink);font-weight:580}
-.rf-bar small {margin-left:auto;font-size:12px;background:#f5f4f1;padding:4px 11px;border-radius:6px;font-weight:550}
+.rf-bar small {margin-left:auto;font-size:12px;background:#f5f1eb;padding:4px 11px;border-radius:6px;font-weight:550}
 .rf-bar>svg {max-width:14px;color:#aaa59e}
 .rf-bar button {border:1px solid var(--line);background:white;border-radius:8px;padding:7px;margin-right:5px;color:var(--ink)}
 .rf-bar button:hover {background:var(--canvas)}
@@ -57,13 +58,13 @@
 .finder a {color:var(--accent);font-weight:520}
 .finder a:hover {text-decoration:underline;text-underline-offset:3px}
 .finder button,.finder select {
-  background:white;padding:9px 13px;border:1px solid #dad6cf;border-radius:8px;font-size:13px;
+  background:white;padding:9px 13px;border:1px solid #d8d0c4;border-radius:8px;font-size:13px;
   box-shadow:0 1px 2px #33261708;transition:background .15s,border-color .15s;
 }
 .finder button svg {max-width:16px}
-.finder button:enabled:hover,.finder select:hover {background:#faf8f5;border-color:#c3bcb3}
+.finder button:enabled:hover,.finder select:hover {background:var(--canvas);border-color:#c3bcb3}
 .finder button.primary {background:var(--accent);color:white;border-color:var(--accent);padding:11px 17px;font-size:14px}
-.finder button.primary:enabled:hover {background:#90431f;border-color:#90431f}
+.finder button.primary:enabled:hover {background:var(--accent-dark);border-color:var(--accent-dark)}
 .finder .rf-text {color:var(--accent);border:none;background:transparent;padding:3px 0;box-shadow:none}
 .finder summary {display:flex;gap:7px;align-items:center;font-weight:550;list-style:none}
 .finder summary::-webkit-details-marker {display:none}
@@ -72,7 +73,7 @@
 .finder label {display:block;margin:15px 0 0;font-size:13px;font-weight:560}
 .finder label small {display:block;margin-top:6px;font-weight:400}
 .finder input:not([type=checkbox],[type=file]),.finder textarea {
-  display:block;width:100%;min-width:0;border:1px solid #dbd8d2;border-radius:8px;
+  display:block;width:100%;min-width:0;border:1px solid #d8d0c4;border-radius:8px;
   padding:10px 12px;font:420 14px/1.45 "Inter Variable",sans-serif;margin-top:6px;background:white;color:var(--ink);
 }
 .finder input::placeholder,.finder textarea::placeholder {color:#89857e}
@@ -81,7 +82,7 @@
 .finder .posted-window label {display:flex;align-items:center;gap:8px;white-space:nowrap;margin-top:6px}
 .finder .posted-window input:disabled {background:#f0ede8}
 .finder .rf-progress,.finder [role=alert],.finder p[role=status]:not(.rf-actions p) {margin:0 0 16px;padding:12px 16px;background:#edf5ed;color:#306343;font-size:13px;border-radius:8px}
-.finder [role=alert] {background:#fff0e8;color:#9c4221}
+.finder [role=alert] {background:#fff0f1;color:#982a42}
 .finder .rf-progress {position:sticky;top:8px;z-index:4;display:flex;gap:10px;align-items:center}
 .rf-progress svg {animation:rf-turn 1s linear infinite}
 @keyframes rf-turn {to{transform:rotate(360deg)}}
@@ -113,7 +114,7 @@
 .title-group details label small {font-size:11px}
 .rf-tabs {display:flex;gap:24px;padding:0 23px;border-bottom:1px solid var(--line)}
 .rf-tabs button {border:0;background:none;border-radius:0;box-shadow:none;padding:18px 0 15px;border-bottom:3px solid transparent;color:var(--muted)}
-.rf-tabs button[aria-pressed=true] {color:#a34c20;border-color:var(--accent)}
+.rf-tabs button[aria-pressed=true] {color:var(--accent-dark);border-color:var(--accent)}
 .rf-tabs button:enabled:hover {background:none;color:var(--accent)}
 .rf-profile,.term-review,.rf-toolbar {padding:22px 24px}
 .rf-profile h3 {margin:20px 0 5px}
@@ -127,11 +128,11 @@
 .term-category>summary {padding:14px 0}
 .term-category>summary small {background:var(--canvas);padding:2px 8px;border-radius:6px}
 .term-category article {padding:14px;background:var(--canvas);border-radius:9px;margin-bottom:9px;font-size:13px}
-.term-category article span {background:#fff1e6;color:#98471d;font-size:11px}
+.term-category article span {background:var(--wash);color:var(--accent-dark);font-size:11px}
 .term-category article div,.term-category article details {margin-top:7px}
 .term-category article summary {color:var(--accent);font-size:12px}
 .term-category blockquote {margin:9px 0;padding:2px 12px;border-left:2px solid #cec6bc}
-.term-category mark {background:#ffe0bc}
+.term-category mark {background:#f4cfdd}
 .rf-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 8px}
 .rf-actions p {margin:0 auto 0 0;font-size:13px}
 .rf-actions button {padding:7px 10px}
@@ -142,7 +143,7 @@
 .rf-empty p {max-width:340px;margin-bottom:20px}
 .rf-job {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;padding:19px 24px;border-top:1px solid var(--line)}
 .rf-job:hover {background:#fefdfb}
-.rf-monogram {width:42px;height:42px;border-radius:11px;background:#f6ecde;color:#945221;display:grid;place-items:center;font-size:15px;font-weight:650}
+.rf-monogram {width:42px;height:42px;border-radius:11px;background:var(--wash);color:var(--accent);display:grid;place-items:center;font-size:15px;font-weight:650}
 .rf-monogram.color-1 {background:#e5f1ee;color:#326854}
 .rf-monogram.color-2 {background:#eeeaf8;color:#685096}
 .rf-monogram.color-3 {background:#e9eff7;color:#39587e}
@@ -167,10 +168,10 @@
 .finder .rf-more {margin:12px auto 22px;display:flex}
 .rf-manual {border-top:1px solid var(--line);padding:16px 24px;font-size:13px}
 .rf-manual button {margin-top:12px}
-.rf-intro {background:#f9efe3;position:relative;border-radius:16px;isolation:isolate;overflow:hidden;padding:42px 36px;margin-bottom:22px}
+.rf-intro {background:#f6ebed;position:relative;border-radius:16px;isolation:isolate;overflow:hidden;padding:42px 36px;margin-bottom:22px}
 .rf-intro>div {max-width:51%}
 .rf-intro h1 {font-size:35px}
-.rf-intro p {color:#665043;margin:10px 0 0;max-width:430px;font-size:16px}
+.rf-intro p {color:#404850;margin:10px 0 0;max-width:430px;font-size:16px}
 .rf-landscape {position:absolute;inset:0 0 0 auto;height:100%;width:59%;z-index:-1;mask-image:linear-gradient(to right,transparent,#000 32%)}
 .rf-start {grid-template-columns:1.22fr 1fr;align-items:stretch}
 .rf-start section {padding:clamp(20px,2vw,34px)}
@@ -181,11 +182,11 @@
 .rf-switch button {font-size:13px;border:0;background:transparent;box-shadow:none;padding:7px 15px;color:var(--muted)}
 .rf-switch button[aria-pressed=true] {color:var(--ink);background:white;box-shadow:0 1px 3px #32271122;border-radius:6px}
 .finder .rf-drop,.finder .rf-paste {margin:0;min-height:157px}
-.finder .rf-drop {display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px;position:relative;border:1px dashed #d2ab8e;background:#fffbf6;border-radius:10px;cursor:pointer;font-size:14px}
+.finder .rf-drop {display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px;position:relative;border:1px dashed #c87090;background:#fffbfc;border-radius:10px;cursor:pointer;font-size:14px}
 .rf-drop input {opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .rf-drop svg {min-width:24px;min-height:24px;color:var(--accent);margin-bottom:6px}
 .rf-drop span {font-size:13px;font-weight:460;color:var(--accent)}
-.rf-drop:focus-within,.finder .rf-drop:hover,.finder .rf-drop.dragging {background:#fbeee1;outline:2px solid #dfac86}
+.rf-drop:focus-within,.finder .rf-drop:hover,.finder .rf-drop.dragging {background:var(--wash);outline:2px solid #c87090}
 .rf-start .primary,.rf-start form button {margin-top:18px}
 .rf-start form {margin-top:25px}
 .rf-start form small {display:block;margin-top:10px;max-width:390px;font-size:13px}
