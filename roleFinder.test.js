@@ -18,6 +18,28 @@ test('Stapply matches a whole title word, filters dates and deadlines, then sort
   assert.equal(filterJobs(rows,{...criteria,location:'',excluded:''},now).length,3)
 })
 
+test('custom day windows include the cutoff and exclude older postings',()=>{
+  const now=Date.parse('2026-12-17T16:00:00Z')
+  for (const days of [1,7,8,14,30,90]) {
+    const cutoff=now-days*86400000
+    const job={id:'a',title:'Analyst',posted:cutoff}
+    const criteria={titles:'analyst',location:'',excluded:'',hours:days*24}
+    assert.deepEqual(filterJobs([job,{...job,posted:cutoff-1}],criteria,now),[job])
+  }
+})
+
+test('admin search accepts whole days or all time and rejects malformed windows',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>String(url).includes('/auth/v1/user')
+    ? Response.json({email:'onnalisak@gmail.com',email_confirmed_at:'today'})
+    : new Response(null,{status:503}))
+  for (const hours of [0,24,168,336,720,2160,-24,1,25,24.5,'720',null]) {
+    const req=new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer test'},
+      body:JSON.stringify({provider:'stapply',titles:'analyst',location:'',excluded:'',offset:0,hours})})
+    // Valid requests reach the mocked offline snapshot service.
+    assert.equal((await handler(req)).status,[0,24,168,336,720,2160].includes(hours)?503:400)
+  }
+})
+
 test('Stapply and Google sightings merge under a single ATS job',()=>{
   const job = {id:'ashby:acme:abc',source:'stapply',title:'Payments Specialist',text:'Operations',location:'Remote'}
   const input = {titles:'payments analyst',skills:'',location:'remote',excluded:'',hours:0}

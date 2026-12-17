@@ -40,6 +40,12 @@ test('report preserves zeroes and overlap without attributing skill hits or leak
   assert.doesNotMatch(result,/private description/)
 })
 
+test('exports identify the selected posting window',()=>{
+  const report={input,plan,jobs:[],snapshot}
+  for (const [hours,label] of [[0,'All time'],[24,'1 day'],[720,'30 days']])
+    assert.ok(exportText({...report,hours}).includes('Stapply posting window\t'+label+'\n'))
+})
+
 test('manual and empty searches export with missing boards disclosed',()=>{
   const result=exportText({input:{titles:'Operations Manager'},jobs:[],snapshot:{...snapshot,unavailable:['ashby']}})
   assert.match(result,/Unavailable sources\tashby/)

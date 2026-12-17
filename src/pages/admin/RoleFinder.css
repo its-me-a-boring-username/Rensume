@@ -20,6 +20,11 @@
 .finder span {display:inline-block;background:#f2e7e9;color:#71314b;font-size:12px;border-radius:12px;padding:3px 9px;margin:5px 5px 0 0}
 .finder code {font-size:12px}
 .finder .export-actions {display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.finder .posted-window {display:flex;align-items:center;gap:16px;margin-top:7px}
+.finder .posted-window input {margin:0;min-width:0}
+.finder .posted-window input:disabled {background:#f2eeea;color:#736964}
+.finder .posted-window label {display:flex;align-items:center;gap:7px;white-space:nowrap;margin:0;cursor:pointer}
+.finder .posted-window input[type=checkbox] {width:16px;height:16px;accent-color:#873956}
 .finder .title-review {margin-top:14px}
 .finder .title-group {display:flex;align-items:flex-start;gap:10px;margin:8px 0}
 .finder .title-group input {width:16px;height:16px;margin:3px 0;accent-color:#873956;flex:none}

@@ -45,7 +45,7 @@ export async function handler(req) {
             (Array.isArray(entry.variants) && entry.variants.length<=16 &&
               entry.variants.every(v=>typeof v==='string' && v.length<=160 && /[\p{L}]/u.test(v)))))
     if (['location','excluded'].some(key=>typeof body[key] !== 'string' || body[key].length>500)
-        || !validTitles || ![0,24,48,72,168].includes(body.hours)
+        || !validTitles || !Number.isSafeInteger(body.hours) || body.hours<0 || body.hours%24!==0
         || !Number.isSafeInteger(body.offset) || body.offset < 0)
       return reply({error:'Check the title, location and posting date filters.'},400)
     try { return reply(await discover(body)) }

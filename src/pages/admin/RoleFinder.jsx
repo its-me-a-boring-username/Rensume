@@ -125,7 +125,9 @@ function Workspace({token}) {
   const [status,setStatus] = useState('')
   const [exportNotice,setExportNotice] = useState('')
   const [rows,setRows] = useState([])
-  const [hours,setHours] = useState(168)
+  const [days,setDays] = useState('7')
+  const [allTime,setAllTime] = useState(false)
+  const hours = allTime ? 0 : Number(days)*24
   const [snapshot,setSnapshot] = useState(null)
   const [limit,setLimit] = useState(25)
   const [recent,setRecent] = useState(true)
@@ -188,7 +190,7 @@ function Workspace({token}) {
     const extra = await remainingPages(snapshot,fetchPage)
     const jobs = extra.length ? rank([...rows,...extra],card,input) : matches
     if (extra.length && recent) jobs.sort((a,b)=>(b.posted||0)-(a.posted||0))
-    const report = {input,plan,jobs,snapshot,status,terminology:card.terminology,termNotice:card.termNotice}
+    const report = {input,plan,jobs,snapshot,status,hours,terminology:card.terminology,termNotice:card.termNotice}
     if (copy) {
       try {
         await navigator.clipboard.writeText(exportText(report))
@@ -249,7 +251,7 @@ function Workspace({token}) {
   }
   return <main className="finder">
     <header><div><small>RENSUME / ADMIN</small><h1>Role Finder</h1></div>
-      {card && <button disabled={!!busy} onClick={()=>{clearSearch();setCard(null);setRows([]);setFeeds('');setHours(168)}}>Start over</button>}
+      {card && <button disabled={!!busy} onClick={()=>{clearSearch();setCard(null);setRows([]);setFeeds('');setDays('7');setAllTime(false)}}>Start over</button>}
     </header>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">{busy}</p>}
@@ -284,12 +286,13 @@ function Workspace({token}) {
               onChange={e=>{clearSearch();setInput({...criteria,titles:e.target.value})}}/></label>
             <p>Separate titles with commas. A single word matches anywhere in the title.</p>
           </>}
-          <label>Posted within
-            <select value={hours} disabled={!!busy} onChange={e=>{clearSearch();setHours(Number(e.target.value))}}>
-              <option value={24}>24 hours</option><option value={48}>48 hours</option>
-              <option value={72}>72 hours</option><option value={168}>7 days</option><option value={0}>All dates</option>
-            </select>
-          </label>
+          <label htmlFor="posted-days">Posted within (days)</label>
+          <div className="posted-window">
+            <input id="posted-days" type="number" min="1" step="1" required value={days}
+              disabled={!!busy || allTime} onChange={e=>{clearSearch();setDays(e.target.value)}}/>
+            <label><input type="checkbox" checked={allTime} disabled={!!busy}
+              onChange={e=>{clearSearch();setAllTime(e.target.checked)}}/>All time</label>
+          </div>
           {Object.entries({location:'Location or work mode',excluded:'Exclude titles containing',skills:'Skills and keywords for ranking'}).map(([key,name])=>
             <label key={key}>{name}<textarea rows={key==='skills'?3:1} value={input[key]} disabled={!!busy}
               placeholder={key==='location'?'Any location':key==='excluded'?'Attorney, counsel':'Payments, compliance'}
@@ -299,7 +302,7 @@ function Workspace({token}) {
             <label>RSS links<textarea rows={2} value={feeds} disabled={!!busy} placeholder="One feed URL per line" onChange={e=>{clearSearch();setFeeds(e.target.value)}}/></label>
             <p>Feed entries and pasted jobs have no verified posting date and are separate from the Stapply date filter.</p>
           </details>
-          <button type="submit" className="primary" disabled={!!busy || !queryFor(input)}>Find roles →</button>
+          <button type="submit" className="primary" disabled={!!busy || !queryFor(input) || (!allTime && !Number.isSafeInteger(hours))}>Find roles →</button>
         </form>
       </section>
       <div>

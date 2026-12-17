@@ -42,7 +42,7 @@ export function terminologyText(terms,notice) {
   return lines.join('\n')
 }
 
-export function exportText({input, plan, jobs, snapshot, status, terminology, termNotice}, downloadId) {
+export function exportText({input, plan, jobs, snapshot, status, hours, terminology, termNotice}, downloadId) {
   const rows = []
   if (input.searchTitles) {
     for (const type of types) {
@@ -70,6 +70,7 @@ export function exportText({input, plan, jobs, snapshot, status, terminology, te
   const lines = [jobs.length+' combined jobs. Result numbers can appear under multiple titles.',
     line('Stapply snapshot',snapshot.generated)]
   if (downloadId) lines.push(line('Download ID',downloadId))
+  if (hours!==undefined) lines.push(line('Stapply posting window',hours===0?'All time':hours/24+(hours===24?' day':' days')))
   if (snapshot.unavailable.length) lines.push(line('Unavailable sources',snapshot.unavailable.join(', ')))
   if (status) lines.push(line('Feed status',status))
   lines.push(line('Match type','Search title','Source title(s)','Count','Result numbers'))
