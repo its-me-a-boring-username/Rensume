@@ -1,4 +1,4 @@
-import { compileTitles, key, types } from './titlePlan.js'
+import { compileTitles, types } from './titlePlan.js'
 const groups = [
   ['fraud','financial crime','fraud prevention','trust and safety'],
   ['risk','risk management','risk operations'],
@@ -98,7 +98,7 @@ export function rank(rows, card, input) {
     if (input.location.trim() && !contains(body,input.location)) return []
     const matched = generated?.(job.title) || []
     if (generated && !matched.length) return []
-    const origins = matched.flatMap(entry=>entry.origins.filter(o=>o.type!==types[0] || key(entry.title)===key(job.title)))
+    const origins = matched.flatMap(entry=>entry.origins.filter(o=>o.type!==types[0] || entry.full))
     const matchTypes = types.filter(type=>origins.some(o=>o.type===type))
     const target = generated ? matched.map(m=>m.title).join(', ') : terms(input.titles).find(t=>contains(job.title,t))
     const similar = !generated && terms(input.titles).some(t=>clean(t).split(' ').filter(Boolean)

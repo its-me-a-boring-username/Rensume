@@ -41,7 +41,9 @@ export async function handler(req) {
       ? typeof body.titles==='string' && body.titles.length<=500 && /[\p{L}\p{N}]/u.test(body.titles)
       : Array.isArray(plan) && plan.length>0 && plan.length<=2000 && plan.every(entry=>
           typeof entry?.title==='string' && entry.title.length<=160 && /[\p{L}]/u.test(entry.title)
-          && typeof entry.exact==='boolean')
+          && typeof entry.exact==='boolean' && (entry.variants===undefined ||
+            (Array.isArray(entry.variants) && entry.variants.length<=16 &&
+              entry.variants.every(v=>typeof v==='string' && v.length<=160 && /[\p{L}]/u.test(v)))))
     if (['location','excluded'].some(key=>typeof body[key] !== 'string' || body[key].length>500)
         || !validTitles || ![0,24,48,72,168].includes(body.hours)
         || !Number.isSafeInteger(body.offset) || body.offset < 0)

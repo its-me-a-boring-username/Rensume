@@ -26,11 +26,14 @@ const plan = buildPlan(roles,rows)
 const find = title=>plan.entries.find(e=>e.title===title)
 
 test('all eight original titles remain intact and all relationships are searchable',()=>{
-  assert.deepEqual(selectTitles(plan,['Exact']).map(e=>e.title),roles.map(r=>r.title))
+  assert.deepEqual(plan.sources.map(r=>r.title),roles.map(r=>r.title))
+  assert.equal(selectTitles(plan,['Exact']).length,8)
   for (const type of types) assert.ok(selectTitles(plan,[type]).length,type)
-  assert.ok(find('Formal Complaints Analyst II'))
+  assert.ok(find('Formal Complaints Analyst'))
+  assert.ok(find('GenAI Data Analyst'))
+  assert.ok(!plan.entries.some(e=>/\bII{1,2}\b/.test(e.title)))
   assert.ok(find('Senior Executive Complaints Specialist'))
-  assert.ok(find('Senior Specialist Executive Complaints'))
+  assert.ok(!find('Senior Specialist Executive Complaints'))
   for (const type of ['Individual term','Broad function level'])
     assert.ok(selectTitles(plan,[type]).some(entry=>entry.title.toLowerCase()==='analyst'))
   assert.ok(find('Escalations Analyst'))
@@ -55,6 +58,36 @@ test('exact means a full normalized title, never a comma fragment',()=>{
   assert.equal(matches('Executive Escalations').length,0)
   assert.equal(matches('Senior Analyst – Executive Escalations').length,1)
   assert.equal(matches('Trust & Safety Analyst').length,1)
+  for (const title of ['Analyst III, Formal Complaints','Formal Complaints Analyst 2',
+    'GenAI Data Analyst','Senior Executive Escalations Analyst','Executive Escalations Analyst, Senior'])
+    assert.equal(matches(title).length,1,title)
+})
+
+test('stricter alternatives, rank and narrower specializations',()=>{
+  const sample = structuredClone(rows)
+  Object.assign(sample[0],{alternatives:['Data Scientist'],general:'AI Systems'})
+  Object.assign(sample[1],{alternatives:['Program Director'],general:'Customer Experience Programs'})
+  sample[3].general='Customer Escalations Management'
+  sample[6].synonyms=['Content Moderation']
+  const result = buildPlan(roles,sample)
+  assert.ok(!result.entries.some(e=>/Director|AI Systems|Escalations Management/i.test(e.title)))
+  for (const name of ['Data Scientist','Content Moderation Analyst'])
+    assert.deepEqual(result.entries.find(e=>e.title===name).origins.map(o=>o.type),['Adjacent'])
+})
+
+test('role synonyms and whole titles use canonical order while matching employer wording',()=>{
+  const result=buildPlan([roles[3]],[{...rows[3],alternatives:['Senior Research Analyst'],
+    equivalent:['Senior Analyst, Customer Advocacy']}])
+  assert.ok(result.entries.some(e=>e.title==='Senior Executive Escalations Research Analyst'))
+  assert.ok(!result.entries.some(e=>/Escalations Senior|Analyst,/.test(e.title)))
+  const match=compileTitles(selectTitles(result,['Functionally equivalent']))
+  assert.equal(match('Senior Analyst, Customer Advocacy')[0].title,'Senior Customer Advocacy Analyst')
+})
+
+test('grades drop without changing product numbers or descriptive seniority',()=>{
+  const titles=['Software Engineer 2','Senior Software Engineer','Microsoft 365 Analyst','SOC II']
+  const result=buildPlan(titles.map((title,role_index)=>({title,role_index,functions:[]})))
+  assert.deepEqual(selectTitles(result,['Exact']).map(e=>e.title),['Software Engineer',...titles.slice(1)])
 })
 
 test('the same categories reach snapshot filtering and client-side matches',()=>{

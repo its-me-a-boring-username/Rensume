@@ -131,7 +131,7 @@ function Workspace({token}) {
     setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
     const {titles, location, excluded} = input
     const offset = more ? snapshot.loaded : 0
-    const searchTitles = input.searchTitles?.map(({title,exact})=>({title,exact}))
+    const searchTitles = input.searchTitles?.map(({title,exact,variants})=>({title,exact,variants}))
     const data = await request(token,{provider:'stapply',titles,searchTitles,location,excluded,hours,offset})
     if (more && (data.generated !== snapshot.generated ||
         data.unavailable.join() !== snapshot.unavailable.join())) {
