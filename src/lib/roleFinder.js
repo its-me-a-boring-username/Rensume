@@ -98,7 +98,11 @@ export function rank(rows, card, input) {
     if (input.location.trim() && !contains(body,input.location)) return []
     const matched = generated?.(job.title) || []
     if (generated && !matched.length) return []
-    const origins = matched.flatMap(entry=>entry.origins.filter(o=>o.type!==types[0] || entry.full))
+    const hitsByTitle = matched.map(entry=>({
+      title:entry.title, origins:entry.origins.filter(o=>o.type!==types[0] || entry.full),
+    }))
+    const origins = hitsByTitle.flatMap(hit=>hit.origins)
+    const titleHits = hitsByTitle.map(hit=>({title:hit.title,types:[...new Set(hit.origins.map(o=>o.type))]}))
     const matchTypes = types.filter(type=>origins.some(o=>o.type===type))
     const target = generated ? matched.map(m=>m.title).join(', ') : terms(input.titles).find(t=>contains(job.title,t))
     const similar = !generated && terms(input.titles).some(t=>clean(t).split(' ').filter(Boolean)
@@ -107,7 +111,7 @@ export function rank(rows, card, input) {
     if (!target && !similar && skills.length < 2) return []
     const labels = [card.functions,card.knowledge_areas,card.industries]
       .flatMap(list=>hits(list.map(x=>x.name),body))
-    return [{...job, matchTypes, origins, score:(target?50:similar?35:0)+Math.min(35,skills.length*10)+Math.min(15,labels.length*5),
+    return [{...job, matchTypes, origins, titleHits, score:(target?50:similar?35:0)+Math.min(35,skills.length*10)+Math.min(15,labels.length*5),
       reasons:[target || (similar?'Related title':''),...skills,...labels].filter(Boolean)}]
   }).sort((a,b)=>b.score-a.score || (b.posted||0)-(a.posted||0) || (b.seen||0)-(a.seen||0))
 }

@@ -5,6 +5,7 @@ import { classifyResume } from '../../lib/classifier'
 import { defaults, queryFor, parseFeed, rank, posting } from '../../lib/roleFinder'
 import './RoleFinder.css'
 import { types, selectTitles } from '../../lib/titlePlan.js'
+import { exportText, originLabel, remainingPages } from '../../lib/roleExport.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -30,12 +31,7 @@ export default function RoleFinder({token}) {
   return access === 'ok' ? <Workspace token={token}/> : <p>{access || 'Checking admin access…'}</p>
 }
 
-function originLabel(plan, origin) {
-  const name = id=>plan.sources.find(r=>r.role_index===id)?.title
-  return name(origin.role) + (origin.levelRole===origin.role ? '' : ' + '+name(origin.levelRole))
-}
-
-function TitleReview({plan,enabled,toggle,busy}) {
+function TitleReview({plan,selections,change,busy}) {
   return <div className="title-review">
     <details><summary>Historical titles ({plan.sources.length})</summary>
       {plan.sources.map(({role_index,title,parts,functions})=><div key={role_index}>
@@ -49,16 +45,27 @@ function TitleReview({plan,enabled,toggle,busy}) {
       </div>)}
     </details>
     <h3>Search by match type</h3>
-    <p>Choose groups to include. Expand a group to see titles and their sources.</p>
+    <p>Expand a group to choose individual titles. If a title appears in several groups, it stays in the search while selected in any group.</p>
     {types.map(type=>{
       const items = selectTitles(plan,[type])
+      const selected = selections[type]
+      const all = items.length>0 && selected.size===items.length
       return <div key={type} className="title-group">
-        <input type="checkbox" aria-label={type} checked={!!items.length && enabled.includes(type)}
-          disabled={!!busy || !items.length} onChange={()=>toggle(type)}/>
-        <details><summary>{type} ({items.length})</summary>
-          {items.map(item=><div key={item.title}>{item.title}
-            <small>{item.origins.map(o=>originLabel(plan,o)).join(' · ')}</small>
-          </div>)}
+        <input type="checkbox" aria-label={type} checked={all}
+          ref={el=>{if(el) el.indeterminate=selected.size>0 && !all}}
+          disabled={!!busy || !items.length}
+          onChange={e=>change(type,new Set(e.target.checked ? items.map(i=>i.title) : []))}/>
+        <details><summary>{type} ({selected.size} of {items.length})</summary>
+          {items.map(item=><label key={item.title}>
+            <input type="checkbox" checked={selected.has(item.title)} disabled={!!busy}
+              aria-label={type+' · '+item.title} onChange={e=>{
+                const next = new Set(selected)
+                if (e.target.checked) next.add(item.title)
+                else next.delete(item.title)
+                change(type,next)
+              }}/>
+            <div>{item.title}<small>{item.origins.map(o=>originLabel(plan,o)).join(' · ')}</small></div>
+          </label>)}
         </details>
       </div>
     })}
@@ -69,14 +76,15 @@ function Workspace({token}) {
   const [resume,setResume] = useState('')
   const [card,setCard] = useState(null)
   const [criteria,setInput] = useState({})
-  const [enabled,setEnabled] = useState([])
+  const [selections,setSelections] = useState({})
   const [custom,setCustom] = useState(false)
   const plan = card?.titlePlan?.entries.length ? card.titlePlan : null
-  const input = plan && !custom ? {...criteria,searchTitles:selectTitles(plan,enabled)} : criteria
+  const input = plan && !custom ? {...criteria,searchTitles:selectTitles(plan,types,selections)} : criteria
   const [feeds,setFeeds] = useState('')
   const [busy,setBusy] = useState('')
   const [error,setError] = useState('')
   const [status,setStatus] = useState('')
+  const [exportNotice,setExportNotice] = useState('')
   const [rows,setRows] = useState([])
   const [hours,setHours] = useState(168)
   const [snapshot,setSnapshot] = useState(null)
@@ -86,6 +94,7 @@ function Workspace({token}) {
   if (recent) matches.sort((a,b)=>(b.posted||0)-(a.posted||0))
 
   function clearSearch() {
+    setExportNotice('')
     setRows(old=>old.filter(row=>row.source==='manual'))
     setSnapshot(null)
     setStatus('')
@@ -122,17 +131,46 @@ function Workspace({token}) {
   async function analyze() {
     const result = await classifyResume(resume,setBusy,{includeTitles:true})
     setInput(defaults(result,resume))
-    setEnabled(types.slice(0,4))
+    setSelections(Object.fromEntries(types.map((type,i)=>[
+      type,new Set(i<4 ? selectTitles(result.titlePlan,[type]).map(item=>item.title) : []),
+    ])))
     setCustom(false)
     setCard(result)
     setResume('')
   }
-  async function search(more = false) {
-    setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
+  function fetchPage(offset) {
     const {titles, location, excluded} = input
-    const offset = more ? snapshot.loaded : 0
     const searchTitles = input.searchTitles?.map(({title,exact,variants})=>({title,exact,variants}))
-    const data = await request(token,{provider:'stapply',titles,searchTitles,location,excluded,hours,offset})
+    return request(token,{provider:'stapply',titles,searchTitles,location,excluded,hours,offset})
+  }
+  async function exportResults(copy) {
+    setExportNotice('')
+    setBusy('Preparing all search results…')
+    const extra = await remainingPages(snapshot,fetchPage)
+    const jobs = extra.length ? rank([...rows,...extra],card,input) : matches
+    if (extra.length && recent) jobs.sort((a,b)=>(b.posted||0)-(a.posted||0))
+    const text = exportText({input,plan,jobs,snapshot,status})
+    if (copy) {
+      try {
+        await navigator.clipboard.writeText(text)
+        setExportNotice('Copied '+jobs.length+' jobs and the search titles. Paste into chat.')
+        return
+      } catch {
+        throw Error('Clipboard unavailable. Use Export results to download the same report.')
+      }
+    }
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+    link.download = 'role-finder-'+new Date().toISOString().slice(0,10)+'.txt'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    setExportNotice('Prepared a report with '+jobs.length+' jobs and the search titles.')
+  }
+  async function search(more = false) {
+    setExportNotice('')
+    setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
+    const offset = more ? snapshot.loaded : 0
+    const data = await fetchPage(offset)
     if (more && (data.generated !== snapshot.generated ||
         data.unavailable.join() !== snapshot.unavailable.join())) {
       clearSearch()
@@ -196,9 +234,9 @@ function Workspace({token}) {
             {custom?'Use resume titles':'Enter titles manually'}</button>}
           {input.searchTitles ? <>
             {plan.sources.some(r=>!r.parts) && <p role="alert">Some titles could not be expanded. Review historical titles below.</p>}
-            <TitleReview plan={plan} enabled={enabled} busy={busy} toggle={type=>{
+            <TitleReview plan={plan} selections={selections} busy={busy} change={(type,next)=>{
               clearSearch()
-              setEnabled(enabled.includes(type)?enabled.filter(t=>t!==type):[...enabled,type])
+              setSelections(prev=>({...prev,[type]:next}))
             }}/>
             <strong>{input.searchTitles.length} unique search titles</strong>
           </> : <>
@@ -229,6 +267,12 @@ function Workspace({token}) {
           <select aria-label="Sort matches" value={recent?'date':'fit'} onChange={e=>setRecent(e.target.value==='date')}>
           <option value="date">Newest posted</option><option value="fit">Best match loaded</option></select></header>
         {snapshot && <>
+          <div className="export-actions">
+            <button disabled={!!busy} onClick={()=>perform(()=>exportResults(false))}>Export results (.txt)</button>
+            <button disabled={!!busy} onClick={()=>perform(()=>exportResults(true))}>Copy for chat</button>
+          </div>
+          <small>Includes all pages, selected search titles, match types and source titles.</small>
+          {exportNotice && <p role="status">{exportNotice}</p>}
           <p role="status">Snapshot · {new Date(snapshot.generated).toLocaleString()}<br/>
             {snapshot.loaded.toLocaleString()} Stapply roles loaded · Showing {Math.min(limit,matches.length)} of {matches.length} combined matches</p>
           {snapshot.unavailable.length>0 && <p role="alert">Partial results. Unavailable sources: {snapshot.unavailable.join(', ')}.</p>}

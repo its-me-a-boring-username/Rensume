@@ -169,9 +169,10 @@ export function buildPlan(roles, rows=[]) {
   return {sources,entries:[...entries.values()]}
 }
 
-export function selectTitles(plan, enabled) {
+export function selectTitles(plan, enabled, selections={}) {
   return plan.entries.flatMap(entry=>{
-    const origins = entry.origins.filter(o=>enabled.includes(o.type))
+    const origins = entry.origins.filter(o=>enabled.includes(o.type) &&
+      (!selections[o.type] || selections[o.type].has(entry.title)))
     if (!origins.length) return []
     return [{title:entry.title,variants:entry.variants,origins,exact:origins.every(o=>o.type===types[0])}]
   })
