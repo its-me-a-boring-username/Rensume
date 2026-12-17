@@ -1,5 +1,6 @@
 // src/lib/classifier.js
 import { titleRoles, titlePrompt, buildPlan } from './titlePlan.js'
+import { terminologyInput, terminologyPrompt, reviewTerms } from './terminology.js'
 // Rensume live classifier.
 // Flow: extract roles -> classify role-level labels/evidence -> deterministic month aggregation in code.
 
@@ -456,7 +457,7 @@ function deduplicateParagraphs(text) {
     .join('\n\n')
 }
 
-export async function classifyResume(resumeText, onProgress = () => {}, { includeTitles = false } = {}) {
+export async function classifyResume(resumeText, onProgress = () => {}, { includeTitles = false, includeTerms = false } = {}) {
   if (!resumeText?.trim()) {
     throw new Error('No resume text provided.')
   }
@@ -534,9 +535,7 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
   const industriesOut   = convertMonthsToYears(aggregateRoleAssignments(rolePayload.roles, sharedAssignments, 'industries',      industryNames, MAX_INDUSTRY_EVIDENCE_CHARS, MAX_INDUSTRY_EVIDENCE_LINES, 'tenure', 'industry'))
   const knowledgeAreasOut = convertMonthsToYears(aggregateRoleAssignments(rolePayload.roles, kaAssignments,   'knowledge_areas', knowledgeAreaNames, MAX_EVIDENCE_CHARS, MAX_EVIDENCE_SNIPPETS_PER_LABEL, 'relevancy'))
 
-  let titlePlan
-  if (includeTitles) {
-    onProgress('Interpreting titles and building searches…')
+  async function interpretTitles() {
     const roles = titleRoles(processedRoles, sharedAssignments, functionNames)
     let rows = []
     if (roles.length) {
@@ -547,14 +546,14 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
         // Preserve original titles for discovery if the optional expansion fails.
       }
     }
-    titlePlan = buildPlan(roles, rows)
+    const titlePlan = buildPlan(roles, rows)
+    return {titles:titlePlan.sources.map(r=>r.title),titlePlan}
   }
-  return {
+  const card = {
     summary:         String(shared?.summary || ''),
     strengths:       String(shared?.strengths || ''),
     total_years:     totalYears,
     total_months:    totalMonths,
-    ...(includeTitles ? { titles: titlePlan.sources.map(r=>r.title), titlePlan } : {}),
     functions,
     knowledge_areas: capTopLabels(knowledgeAreasOut, MAX_KNOWLEDGE_AREAS_RETURNED),
     industries:      capTopLabels(industriesOut,     MAX_INDUSTRIES_RETURNED),
@@ -562,4 +561,25 @@ export async function classifyResume(resumeText, onProgress = () => {}, { includ
     credentials:     extractedCredentials,
     framework:       'soc_minor',
   }
+  async function extractTerms() {
+    const input = terminologyInput(resumeInput,card)
+    try {
+      const response = await callAPI(terminologyPrompt, JSON.stringify(input), undefined, 'terminology', 8000)
+      const result = {terminology:reviewTerms(input.resume,response.terms,card.tools)}
+      if (resumeInput.length < resumeText.length && resumeText.length > MAX_RESUME_INPUT_CHARS)
+        result.termNotice = 'Only the portion of the resume processed by the classifier was reviewed.'
+      return result
+    } catch {
+      return {terminology:[],termNotice:'Terminology extraction failed. Title search is still available.'}
+    }
+  }
+  if (includeTitles || includeTerms) {
+    onProgress(includeTitles && includeTerms ? 'Interpreting titles and verifying resume terminology…'
+      : includeTerms ? 'Verifying resume terminology…' : 'Interpreting titles and building searches…')
+    const [titles,terms] = await Promise.all([
+      includeTitles ? interpretTitles() : {}, includeTerms ? extractTerms() : {},
+    ])
+    return {...card,...titles,...terms}
+  }
+  return card
 }

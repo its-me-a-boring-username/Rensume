@@ -1,4 +1,5 @@
 // api/chat.js
+import { categories, specificity } from '../src/lib/terminology.js'
 // Vercel serverless function — proxies requests to the Anthropic API.
 // Keeps the API key off the client. Called from the frontend as POST /api/chat.
 
@@ -16,6 +17,10 @@ const string = { type: 'string' }
 const labels = list(object({ name: string, evidence: string }))
 const index = { type: 'integer' }
 const schemas = new Map([
+  ['terminology', object({ terms: list(object({
+    term: string, category: {type:'string',enum:categories}, specificity: {type:'string',enum:specificity},
+    linguistic: list(string), occupational: list(object({term:string,context:string})),
+  })) })],
   ['titles', object({ roles: list(object({
     role_index: index, seniority: string, designation: string, specialization: string,
     synonyms: list(string), alternatives: list(string), general: string,

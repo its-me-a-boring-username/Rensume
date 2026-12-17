@@ -26,4 +26,12 @@
 .finder .title-group details {margin:0;min-width:0;flex:1}
 .finder .title-group details label {display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:14px;font-weight:400;margin:0;padding:8px 0;border-bottom:1px solid #dfd6cc}
 .finder .title-group small {display:block;font-weight:400}
+.finder .term-review header {flex-wrap:wrap;gap:6px}
+.finder .term-review .term-category {margin:0;border-top:1px solid #dfd6cc}
+.finder .term-category > summary {padding:9px 0}
+.finder .term-review article {background:white;padding:10px 14px;margin:0 0 8px;border:1px solid #ebe3dc;border-radius:7px}
+.finder .term-review article div {margin-top:5px}
+.finder .term-review article details {font-size:13px;color:#6a5b52;margin:7px 0 0}
+.finder .term-review blockquote {margin:6px 0;padding-left:10px;border-left:2px solid #bc9aa6}
+.finder .term-review mark {background:#f2e7e9;color:#71314b}
 @media(max-width:800px){.finder-grid{grid-template-columns:1fr}}

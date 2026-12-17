@@ -5,7 +5,8 @@ import { classifyResume } from '../../lib/classifier'
 import { defaults, queryFor, parseFeed, rank, posting } from '../../lib/roleFinder'
 import './RoleFinder.css'
 import { types, selectTitles } from '../../lib/titlePlan.js'
-import { createDownload, exportText, originLabel, remainingPages } from '../../lib/roleExport.js'
+import { createDownload, exportText, originLabel, remainingPages, terminologyText } from '../../lib/roleExport.js'
+import { categories } from '../../lib/terminology.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -72,6 +73,44 @@ function TitleReview({plan,selections,change,busy}) {
   </div>
 }
 
+function TerminologyReview({terms,notice}) {
+  const [message,setMessage] = useState('')
+  async function copyTerms() {
+    try {
+      await navigator.clipboard.writeText(terminologyText(terms,notice))
+      setMessage('Copied terms and suggested equivalents without resume excerpts.')
+    } catch {
+      setMessage('Clipboard unavailable. The results download also includes terminology.')
+    }
+  }
+  return <section className="term-review">
+    <header><h2>Resume terminology <small>({terms.length})</small></h2>
+      {terms.length>0 && <button onClick={copyTerms}>Copy terms</button>}
+    </header>
+    {message && <p role="status">{message}</p>}
+    {notice && <p role="alert">{notice}</p>}
+    {!terms.length && !notice && <p>No terms could be verified in your resume.</p>}
+    {terms.length>0 && <>
+      <p>Review only. These terms do not affect search results. Specificity describes how closely a term identifies a field or practice.</p>
+      {categories.map(category=>{
+        const group = terms.filter(t=>t.category===category)
+        if (!group.length) return null
+        return <details className="term-category" key={category}>
+          <summary>{category} ({group.length})</summary>
+          {group.map(t=><article key={t.term}>
+            <header><b>{t.term}</b><span>{t.specificity} specificity</span></header>
+            {t.linguistic.length>0 && <div><strong>Linguistic equivalents</strong> · {t.linguistic.join(', ')}</div>}
+            {t.occupational.map(o=><div key={o.term}><strong>Occupational equivalent</strong> · {o.term} ({o.context})</div>)}
+            <details><summary>Resume excerpt</summary>
+              <blockquote>{t.evidence.before}<mark>{t.term}</mark>{t.evidence.after}</blockquote>
+            </details>
+          </article>)}
+        </details>
+      })}
+    </>}
+  </section>
+}
+
 function Workspace({token}) {
   const [resume,setResume] = useState('')
   const [card,setCard] = useState(null)
@@ -129,7 +168,7 @@ function Workspace({token}) {
     } finally { await pdf.destroy() }
   }
   async function analyze() {
-    const result = await classifyResume(resume,setBusy,{includeTitles:true})
+    const result = await classifyResume(resume,setBusy,{includeTitles:true,includeTerms:true})
     setInput(defaults(result,resume))
     setSelections(Object.fromEntries(types.map((type,i)=>[
       type,new Set(i<4 ? selectTitles(result.titlePlan,[type]).map(item=>item.title) : []),
@@ -149,7 +188,7 @@ function Workspace({token}) {
     const extra = await remainingPages(snapshot,fetchPage)
     const jobs = extra.length ? rank([...rows,...extra],card,input) : matches
     if (extra.length && recent) jobs.sort((a,b)=>(b.posted||0)-(a.posted||0))
-    const report = {input,plan,jobs,snapshot,status}
+    const report = {input,plan,jobs,snapshot,status,terminology:card.terminology,termNotice:card.termNotice}
     if (copy) {
       try {
         await navigator.clipboard.writeText(exportText(report))
@@ -263,7 +302,9 @@ function Workspace({token}) {
           <button type="submit" className="primary" disabled={!!busy || !queryFor(input)}>Find roles →</button>
         </form>
       </section>
-      <div><section>
+      <div>
+      {card.terminology && <TerminologyReview terms={card.terminology} notice={card.termNotice}/>}
+      <section>
         <header><h2>{snapshot ? snapshot.total.toLocaleString()+' Stapply matches' : matches.length?'Added roles':'Discover open roles'}</h2>
           <select aria-label="Sort matches" value={recent?'date':'fit'} onChange={e=>setRecent(e.target.value==='date')}>
           <option value="date">Newest posted</option><option value="fit">Best match loaded</option></select></header>
@@ -272,7 +313,8 @@ function Workspace({token}) {
             <button disabled={!!busy} onClick={()=>perform(()=>exportResults(false))}>Export results (.txt)</button>
             <button disabled={!!busy} onClick={()=>perform(()=>exportResults(true))}>Copy for chat</button>
           </div>
-          <small>Includes all pages, selected search titles, match types and source titles.</small>
+          <small>Includes all pages, selected search titles, match types and source titles.
+            {card.terminology && ' Includes terminology and suggested equivalents. Resume excerpts stay in this tab.'}</small>
           {exportNotice && <p role="status">{exportNotice}</p>}
           <p role="status">Snapshot · {new Date(snapshot.generated).toLocaleString()}<br/>
             {snapshot.loaded.toLocaleString()} Stapply roles loaded · Showing {Math.min(limit,matches.length)} of {matches.length} combined matches</p>

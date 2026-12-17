@@ -32,7 +32,17 @@ export function createDownload(report) {
   }
 }
 
-export function exportText({input, plan, jobs, snapshot, status}, downloadId) {
+// Excerpts remain in the browser. Only reviewed fields belong in shared reports.
+export function terminologyText(terms,notice) {
+  const lines=['Resume terminology']
+  if (notice) lines.push(line(notice))
+  lines.push(line('Term','Category','Specificity','Linguistic equivalents','Occupational equivalents and required context'))
+  for (const t of terms) lines.push(line(t.term,t.category,t.specificity,t.linguistic.join(' · '),
+    t.occupational.map(o=>o.term+' ('+o.context+')').join(' · ')))
+  return lines.join('\n')
+}
+
+export function exportText({input, plan, jobs, snapshot, status, terminology, termNotice}, downloadId) {
   const rows = []
   if (input.searchTitles) {
     for (const type of types) {
@@ -66,5 +76,6 @@ export function exportText({input, plan, jobs, snapshot, status}, downloadId) {
   for (const row of rows) lines.push(line(row.type,row.title,row.source,row.ids.length,row.ids.join(', ')))
   lines.push('',line('#','Posted title','Company','Job link'))
   jobs.forEach((job,i)=>lines.push(line(i+1,job.title,job.company,job.url)))
+  if (terminology) lines.push('',terminologyText(terminology,termNotice))
   return lines.join('\n')
 }
