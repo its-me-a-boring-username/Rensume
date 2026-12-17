@@ -9,6 +9,7 @@ import CardPage from './pages/CardPage'
 import ResearchLogin from './components/ResearchLogin.jsx'
 import ResearchNav from './components/ResearchNav.jsx'
 import RoleFinder from './pages/admin/RoleFinder.jsx'
+import FinderShell from './pages/admin/FinderShell.jsx'
 import ResearchRunAnalysis from './pages/admin/ResearchRunAnalysis.jsx'
 import ResearchResumeLibrary from './pages/admin/ResearchResumeLibrary.jsx'
 import ResearchResultsHistory from './pages/admin/ResearchResultsHistory.jsx'
@@ -55,7 +56,7 @@ function AdminApp() {
     <Routes>
       <Route path="/role-finder" element={
         <AdminRoute session={session}>
-          <AdminShell><RoleFinder key={session?.user.id} token={session?.access_token} /></AdminShell>
+          <FinderShell><RoleFinder key={session?.user.id} token={session?.access_token} /></FinderShell>
         </AdminRoute>
       } />
       <Route

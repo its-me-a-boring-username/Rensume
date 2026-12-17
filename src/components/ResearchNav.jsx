@@ -2,7 +2,7 @@
 import { useNavigate, useLocation } from "react-router-dom"
 import { supabase } from "../lib/supabase.js"
 
-const LINKS = [
+export const LINKS = [
   { label: 'Role Finder', path: '/admin/role-finder' },
   { label: 'Resumes', path: '/admin/resumes' },
   { label: 'Run',     path: '/admin'         },
