@@ -23,7 +23,16 @@ export async function remainingPages(snapshot, fetchPage) {
 
 const line = (...values)=>values.map(v=>String(v ?? '').replace(/\s+/g,' ').trim()).join('\t')
 
-export function exportText({input, plan, jobs, snapshot, status}) {
+export function createDownload(report) {
+  const id = crypto.randomUUID()
+  const date = new Date().toISOString().slice(0,10)
+  return {
+    filename: 'role-finder-'+date+'-'+id+'.txt',
+    text: exportText(report, id),
+  }
+}
+
+export function exportText({input, plan, jobs, snapshot, status}, downloadId) {
   const rows = []
   if (input.searchTitles) {
     for (const type of types) {
@@ -50,6 +59,7 @@ export function exportText({input, plan, jobs, snapshot, status}) {
   }
   const lines = [jobs.length+' combined jobs. Result numbers can appear under multiple titles.',
     line('Stapply snapshot',snapshot.generated)]
+  if (downloadId) lines.push(line('Download ID',downloadId))
   if (snapshot.unavailable.length) lines.push(line('Unavailable sources',snapshot.unavailable.join(', ')))
   if (status) lines.push(line('Feed status',status))
   lines.push(line('Match type','Search title','Source title(s)','Count','Result numbers'))

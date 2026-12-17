@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { exportText, remainingPages } from './src/lib/roleExport.js'
+import { createDownload, exportText, remainingPages } from './src/lib/roleExport.js'
 import { rank } from './src/lib/roleFinder.js'
 import { selectTitles,types } from './src/lib/titlePlan.js'
 
@@ -13,6 +13,18 @@ const input={location:'',excluded:'',skills:'Jira',titles:'',searchTitles:[
   {title:'Jira',origins:[origin('Individual term')]},
 ]}
 const card={functions:[],knowledge_areas:[],industries:[]}
+
+test('repeat downloads get distinct UUIDs shared by filename and header',()=>{
+  const report={input,plan,jobs:[],snapshot}
+  const first=createDownload(report)
+  const second=createDownload(report)
+  assert.notEqual(first.filename,second.filename)
+  for (const {filename,text} of [first,second]) {
+    const id=text.match(/^Download ID\t([a-f0-9-]{36})$/m)?.[1]
+    assert.ok(id && filename.endsWith('-'+id+'.txt'))
+    assert.equal(text.replace('Download ID\t'+id+'\n',''),exportText(report))
+  }
+})
 
 test('report preserves zeroes and overlap without attributing skill hits or leaking text',()=>{
   const job={id:'1',title:'Junior Compliance Analyst',source:'stapply',company:'Example',

@@ -5,7 +5,7 @@ import { classifyResume } from '../../lib/classifier'
 import { defaults, queryFor, parseFeed, rank, posting } from '../../lib/roleFinder'
 import './RoleFinder.css'
 import { types, selectTitles } from '../../lib/titlePlan.js'
-import { exportText, originLabel, remainingPages } from '../../lib/roleExport.js'
+import { createDownload, exportText, originLabel, remainingPages } from '../../lib/roleExport.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -149,19 +149,20 @@ function Workspace({token}) {
     const extra = await remainingPages(snapshot,fetchPage)
     const jobs = extra.length ? rank([...rows,...extra],card,input) : matches
     if (extra.length && recent) jobs.sort((a,b)=>(b.posted||0)-(a.posted||0))
-    const text = exportText({input,plan,jobs,snapshot,status})
+    const report = {input,plan,jobs,snapshot,status}
     if (copy) {
       try {
-        await navigator.clipboard.writeText(text)
+        await navigator.clipboard.writeText(exportText(report))
         setExportNotice('Copied '+jobs.length+' jobs and the search titles. Paste into chat.')
         return
       } catch {
         throw Error('Clipboard unavailable. Use Export results to download the same report.')
       }
     }
+    const {text,filename} = createDownload(report)
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
-    link.download = 'role-finder-'+new Date().toISOString().slice(0,10)+'.txt'
+    link.download = filename
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     setExportNotice('Prepared a report with '+jobs.length+' jobs and the search titles.')
