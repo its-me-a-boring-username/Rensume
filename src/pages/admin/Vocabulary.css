@@ -42,6 +42,27 @@
 .vc-editor>input:not([hidden]){margin-top:6px;width:100%;font-size:12px;border:0;background:#faf9f7}
 .vc-alt{display:grid;grid-template-columns:1.25fr 1.35fr 1fr .9fr auto;gap:5px 8px;align-items:end;margin-top:14px}
 .vc-alt details{grid-column:1/-1}
+.vc-condition{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:baseline}
+.vc .vc-condition details{grid-column:auto;min-width:0}
+.vc .vc-condition label,.vc .vc-reference label{display:flex;align-items:center;gap:6px;text-transform:none;cursor:pointer}
+.vc .vc-condition input[type=checkbox],.vc .vc-reference input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent);cursor:pointer}
+.vc-reference{margin-bottom:16px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}
+.vc-reference details{padding:0 16px}
+.vc-reference details+details{border-top:1px solid var(--line)}
+.vc .vc-reference summary{cursor:pointer;font-weight:600;color:var(--accent-dark);font-size:14px;padding:12px 0}
+.vc-reference p{margin:10px 0 14px;font-size:13px}
+.vc-reference .vc-tools{flex-wrap:wrap;margin-bottom:12px}
+.vc-reference .vc-tools input[type=search]{flex:1 1 230px;margin:0}
+.vc-scroll{overflow:auto;max-height:50vh;margin-bottom:14px}
+.vc-reference table{width:100%;border-spacing:0;text-align:left;font-size:13px}
+.vc-reference td,.vc-reference th{min-width:105px;padding:10px;vertical-align:top;border-bottom:1px solid var(--line)}
+.vc-reference thead th{position:sticky;top:0;background:#fbf6f8;color:var(--accent-dark)}
+.vc-reference td:nth-child(7){min-width:215px}
+.vc-reference td small,.vc-reference td strong{display:block}
+.vc-reference td strong{color:var(--accent)}
+.vc .vc-reference td button{color:var(--accent);text-align:left;border:0;padding:0;background:none;min-width:130px}
+.vc .vc-reference td button:hover{text-decoration:underline}
+@media(max-width:700px){.vc-condition{grid-template-columns:1fr}}
 .vc-alt .vc-actions{gap:4px}
 .vc-alt button{padding:10px 8px}
 .vc-alt button[aria-pressed=true]{background:#e1f4ea;color:#226049;border-color:#9dcbb4}

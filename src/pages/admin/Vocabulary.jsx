@@ -137,6 +137,7 @@ function Workspace({store,sync}){
    <section className="vc-row vc-summary"><div><h3>{batch.name}</h3><small role="status"><Cloud/>{sync[bid]}</small></div>
    {progress(batch)}
    <div className="vc-actions"><button onClick={()=>download(batch)}><Download/>Full review</button><button disabled={!good.titles.length} onClick={()=>download(good)}>Approved ({good.titles.length})</button></div></section>
+   <RelationshipReference key={bid} titles={list} review={t=>open(batch,t)}/>
    <div className={tab===1?'vc-layout':''}>
    <aside><div className="vc-tools"><input placeholder="Find a title…" aria-label="Find title" value={q} onChange={e=>setQ(e.target.value)}/><Select label="Status" list={['All',...statuses]} value={filter} onChange={setFilter}/></div>
    {!visible.length&&<p>No titles match.</p>}
@@ -170,6 +171,51 @@ function Workspace({store,sync}){
  </>
 }
 
+const guide={
+ 'Lexical equivalent':['The same term spelled differently or abbreviated.','Vice President ↔ VP'],
+ 'Occupational equivalent':['Different names for comparable work.','Attorney ↔ Lawyer'],
+ Generalization:['The alternative covers a broader scope.','Executive Escalations → Escalations'],
+ Specialization:['The alternative narrows the scope.','Escalations → Executive Escalations'],
+ Hierarchical:['The rank or level of responsibility changes.','Analyst II → Analyst III'],
+ Adjacent:['Related roles have distinct responsibilities.','Recruiter ↔ Sourcer in hiring'],
+ Transferable:['Different work draws on shared capabilities.','Teacher → Instructional Designer']
+}
+function RelationshipReference({titles,review}){
+ const [expanded,setExpanded]=useState(false)
+ const [query,setQuery]=useState('')
+ const [conditional,setConditional]=useState(false)
+ const rows=titles.flatMap(t=>t.elements.flatMap(p=>p.alternatives.map(a=>({t,p,a}))))
+ const shown=expanded?rows.filter(({t,p,a})=>(!conditional||a.contextDependent)&&
+  [t.id,t.title,p.text,p.context,a.term,a.relationship,a.proximity,a.direction,a.context,a.decision].join(' ').toLowerCase().includes(query.trim().toLowerCase())):[]
+ return <div className="vc-reference">
+  <details><summary>Relationship guide · 7 types</summary>
+   <div className="vc-scroll"><table aria-label="Relationship definitions">
+    <thead><tr><th>Relationship</th><th>When to use it</th><th>Example</th></tr></thead>
+    <tbody>{relations.map(name=><tr key={name}><th scope="row">{name}</th>{guide[name].map(text=><td key={text}>{text}</td>)}</tr>)}</tbody>
+   </table></div>
+   <p><strong>Proximity</strong> describes the change in meaning. Exact preserves meaning, Very close has minimal differences, Close has substantial overlap, Moderate needs more evidence and Distant has limited overlap.</p>
+   <p><strong>Direction</strong> tells you which way the link works. One-way goes from the source to the alternative. Both allows the reverse under the same conditions.</p>
+   <p><strong>Context dependent</strong> means the link only fits a particular meaning or field. Record the condition under Usage context. A recruiter may work with a talent sourcer, while a procurement sourcer finds suppliers. Accountant and Auditor overlap in financial audits, but a quality assurance audit can involve different work.</p>
+  </details>
+  <details onToggle={e=>setExpanded(e.currentTarget.open)}><summary>Full relationship table ({rows.length})</summary>
+   {expanded&&<>
+    <div className="vc-tools"><input type="search" aria-label="Search relationships" placeholder="Search titles, terms or context…" value={query} onChange={e=>setQuery(e.target.value)}/>
+     <label><input type="checkbox" checked={conditional} onChange={e=>setConditional(e.target.checked)}/>Context dependent only</label>
+     <small role="status">{shown.length} of {rows.length}</small></div>
+    {shown.length?<div className="vc-scroll"><table aria-label="All relationships in this batch">
+     <thead><tr>{['Title','Source','Alternative','Relationship','Proximity','Direction','Usage context','Decision'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+     <tbody>{shown.map(({t,p,a},i)=><tr key={i}>
+      <td><button onClick={e=>{e.currentTarget.closest('details').open=false;review(t)}}>{t.id} · {t.title}</button></td>
+      <td>{p.text}<small>{p.type}</small>{p.context&&<small>{p.context}</small>}</td>
+      <td>{a.term}</td><td>{a.relationship}</td><td>{a.proximity}</td><td>{a.direction}</td>
+      <td>{a.contextDependent&&<strong>Context dependent</strong>}{a.context||'—'}</td><td>{a.decision}</td>
+     </tr>)}</tbody>
+    </table></div>:<p>No relationships to display.</p>}
+   </>}
+  </details>
+ </div>
+}
+
 function Editor({p,prior,patch}){
  const [label,known]=prior?compare(p,prior):[]
  function edit(i,delta){
@@ -187,7 +233,12 @@ function Editor({p,prior,patch}){
    <div className="vc-actions">{['Accepted','Rejected'].map((decision,j)=>
     <button key={decision} title={decision} aria-label={decision+' '+a.term} aria-pressed={a.decision===decision}
      onClick={()=>edit(i,{decision:a.decision===decision?'Pending':decision})}>{j?<X/>:<Check/>}</button>)}</div>
-   <details open={!!a.context}><summary>Usage context · {a.decision}</summary><input maxLength={250} aria-label="Usage context" value={a.context} onChange={e=>edit(i,{context:e.target.value})}/></details>
+   <div className="vc-condition">
+    <label><input type="checkbox" checked={a.contextDependent} aria-label={`Context dependent for ${p.text} and ${a.term}`} onChange={e=>edit(i,{contextDependent:e.target.checked})}/>Context dependent</label>
+    <details open={a.contextDependent||!!a.context}><summary>Usage context · {a.decision}</summary>
+     <input maxLength={250} aria-label={`Usage context for ${p.text} and ${a.term}`} placeholder={a.contextDependent?'When does this relationship apply? What should be excluded?':'Optional usage notes'} value={a.context} onChange={e=>edit(i,{context:e.target.value})}/>
+    </details>
+   </div>
   </div>)}
  </div>
 }

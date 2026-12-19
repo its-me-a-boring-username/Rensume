@@ -6,7 +6,7 @@ export const statuses=['Pending','Modified','Flagged','Approved','Rejected']
 export const key=s=>s.trim().toLowerCase().replace(/[,;:]$/,'').replace(/\s+/g,' ')
 export const words=s=>s.trim().split(/\s+/)
 export const part=(text,type)=>({text,type,structure:words(text).length>1?'Expression':'Component',context:'',alternatives:[]})
-export const alt=(term='')=>({term,relationship:relations[1],proximity:'Close',direction:'One-way',context:'',decision:'Pending'})
+export const alt=(term='')=>({term,relationship:relations[1],proximity:'Close',direction:'One-way',context:'',contextDependent:false,decision:'Pending'})
 export function reshape(parts,i,cut){
  const p=parts[i],w=words(p.text),out=parts.slice()
  if(cut>0&&cut<w.length)out.splice(i,1,part(w.slice(0,cut).join(' '),p.type),part(w.slice(cut).join(' '),p.type))
@@ -43,7 +43,8 @@ export function parseBatch(b){
     return {...e,context:p.context??'',alternatives:(p.alternatives??[]).map(a=>{
      const decision=edited?a.decision:'Pending'
      check(string(a.term)&&(edited||a.term.trim())&&relations.includes(a.relationship)&&distances.includes(a.proximity)&&directions.includes(a.direction)&&string(a.context??'')&&['Accepted','Rejected','Pending'].includes(decision),msg)
-     return {term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',decision}
+     check(a.contextDependent===undefined||typeof a.contextDependent==='boolean',msg)
+     return {term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',contextDependent:a.contextDependent??false,decision}
     })}
    })
   }
@@ -74,7 +75,7 @@ export function compare(p,prior){
  for(const a of p.alternatives){
   const old=known.get(key(a.term))
   if(!old)merged.push(a)
-  else if(['relationship','direction','proximity','context'].some(k=>old[k]!==a[k]))return ['Conflict']
+  else if(['relationship','direction','proximity','context','contextDependent'].some(k=>old[k]!==a[k]))return ['Conflict']
  }
  return [merged.length>known.size?'New alternative':'Previously approved',merged]
 }

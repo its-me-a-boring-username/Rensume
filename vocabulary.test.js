@@ -4,6 +4,25 @@ import {readFileSync} from 'node:fs'
 import {parseBatch,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
 import {openReviews} from './src/lib/vocabularyStore.js'
 const sample=JSON.parse(readFileSync('src/lib/vocabulary-sample.json','utf8'))
+test('context flags survive review, reset and approved export and conflict with different prior flags',()=>{
+ const raw=structuredClone(sample)
+ const a=raw.titles[0].elements[1].alternatives[0]
+ assert.equal(parseBatch(raw).titles[0].elements[1].alternatives[0].contextDependent,false)
+ a.contextDependent='false'
+ assert.throws(()=>parseBatch(raw))
+ a.contextDependent=true
+ a.context='Customer-facing support only'
+ const b=parseBatch(raw),t=b.titles[0],p=t.elements[1]
+ assert.equal(t.original[1].alternatives[0].contextDependent,true)
+ const prior=structuredClone(p)
+ prior.alternatives[0].contextDependent=false
+ assert.equal(compare(p,[prior])[0],'Conflict')
+ t.status='Approved'
+ t.elements.forEach(e=>e.alternatives.forEach(x=>x.decision='Accepted'))
+ const saved=approved(parseBatch(b)).titles[0].elements[1].alternatives[0]
+ assert.equal(saved.contextDependent,true)
+ assert.equal(saved.context,a.context)
+})
 test('import, split, merge and restore preserve source and invalidate stale alternatives',()=>{
  const b=parseBatch(sample),t=b.titles[0]
  const split=reshape(t.elements,1,1)
