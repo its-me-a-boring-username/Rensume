@@ -1,0 +1,53 @@
+.vc{max-width:1580px;margin:auto;padding:32px clamp(14px,3vw,48px) 60px;overflow-wrap:anywhere}
+.vc .vc-row,.vc-actions,.vc-tools,.vc nav,.vc-progress,.vc footer{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.vc .vc-row,.vc footer{justify-content:space-between}
+.vc h1{font-size:30px;letter-spacing:-.045em;font-weight:680}
+.vc h2{font-size:21px;letter-spacing:-.03em;font-weight:650;margin:8px 0 14px}
+.vc h3{font-size:16px;font-weight:630}
+.vc p,.vc small,.vc summary{color:#69615d}
+.vc small,.vc summary{font-size:12px}
+.vc small svg{display:inline;margin-right:6px;vertical-align:middle}
+.vc button,.vc input:not([hidden]),.vc select,.vc textarea{font-size:13px;background:white;border:1px solid #ddd6cf;padding:9px 11px;border-radius:8px;color:var(--ink);min-width:0;max-width:100%;letter-spacing:normal;text-transform:none}
+.vc button:enabled:hover{border-color:var(--accent);color:var(--accent)}
+.vc button.vc-primary{background:var(--accent);color:white;border-color:var(--accent)}
+.vc button.vc-primary:enabled:hover{background:var(--accent-dark);color:white}
+.vc nav{margin:24px 0 18px;border-bottom:1px solid var(--line);gap:20px}
+.vc nav button{border:0;border-radius:0;border-bottom:3px solid transparent;padding:12px 2px;background:none;color:var(--muted)}
+.vc nav button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.vc section,.vc aside,.vc article{background:white;border:1px solid var(--line);border-radius:14px;margin-bottom:16px;padding:22px;min-width:0}
+.vc .vc-welcome{padding:36px;background:linear-gradient(105deg,#fff 25%,#f5e8ed)}
+.vc .vc-welcome svg:first-child{color:var(--accent)}
+.vc .vc-welcome>svg{width:32px;height:32px;margin-bottom:18px}
+.vc .vc-welcome p{max-width:550px;margin-bottom:20px}
+.vc-alert{background:#f9e5d8;padding:14px;border-radius:10px;margin-bottom:16px}
+.vc-progress{font-size:12px;color:var(--muted)}
+.vc progress{accent-color:var(--accent);height:10px;width:115px}
+.vc-layout{display:grid;grid-template-columns:clamp(245px,20vw,305px) minmax(0,1fr);gap:18px;align-items:start}
+.vc-layout aside{position:sticky;top:12px;padding:12px}
+.vc-tools{flex-wrap:nowrap}
+.vc-tools input{flex:1;width:100%}
+.vc-queue{overflow:auto;max-height:72vh;margin-top:10px}
+.vc .vc-queue button{display:block;text-align:left;border-color:transparent;white-space:normal;width:100%;margin:3px 0}
+.vc-queue small,.vc-part strong{display:block;margin-bottom:4px}
+.vc .vc-queue button[aria-pressed=true]{background:var(--wash);color:var(--accent-dark)}
+.vc-pattern{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:14px 0 24px}
+.vc-part{background:#fbf6f8;padding:14px;border:1px solid #efdee5;border-radius:10px}
+.vc-part small{color:var(--accent);font-weight:600}
+.vc-part>select,.vc textarea,.vc label input,.vc label select,.vc details input{width:100%;margin-top:4px}
+.vc-part .vc-actions{margin-top:9px}
+.vc-part .vc-actions>*{padding:4px 7px;font-size:12px;max-width:115px}
+.vc label{display:block;font-weight:550;color:#625951;font-size:12px;text-transform:capitalize;min-width:0}
+.vc label>*{font-weight:400}
+.vc-editor{border-top:1px solid var(--line);margin:12px 0 20px;padding-top:14px}
+.vc-editor>input:not([hidden]){margin-top:6px;width:100%;font-size:12px;border:0;background:#faf9f7}
+.vc-alt{display:grid;grid-template-columns:1.25fr 1.35fr 1fr .9fr auto;gap:5px 8px;align-items:end;margin-top:14px}
+.vc-alt details{grid-column:1/-1}
+.vc-alt .vc-actions{gap:4px}
+.vc-alt button{padding:10px 8px}
+.vc-alt button[aria-pressed=true]{background:#e1f4ea;color:#226049;border-color:#9dcbb4}
+.vc-alt button:last-child[aria-pressed=true]{background:#fbe6e3;color:#a7312e;border-color:#dfaba6}
+.vc footer{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin-top:16px;padding:14px 0}
+.vc footer small{max-width:310px}
+@media(max-width:1260px){.vc-alt{grid-template-columns:1fr 1fr}.vc-alt details{grid-column:auto}.vc-alt{gap:8px}}
+@media(max-width:980px){.vc-layout{display:block}.vc-layout aside{position:static}.vc-queue{max-height:150px}}
+@media(max-width:600px){.vc{padding-top:18px}.vc section,.vc article{padding:14px}.vc nav{gap:10px}.vc nav button{font-size:12px}.vc nav svg{display:none}.vc footer button{font-size:12px;padding:8px}.vc footer small{display:none}.vc footer .vc-actions{gap:4px}.vc .vc-row{gap:12px}.vc-alt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vc-alt select{padding:9px 3px}}

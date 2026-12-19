@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase.js"
 export const LINKS = [
   { label: 'Role Finder', path: '/admin/role-finder' },
   { label: 'Resumes', path: '/admin/resumes' },
+  { label: 'Vocabulary', path: '/admin/vocabulary' },
   { label: 'Run',     path: '/admin'         },
   { label: 'Review',  path: '/admin/review'  },
   { label: 'Data',    path: '/admin/results' },

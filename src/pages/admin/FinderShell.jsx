@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
+import { BookOpen } from 'lucide-react'
 import { BriefcaseBusiness, Files, PlayCircle, ListChecks, Database, ChartColumn, LogOut, PanelLeft, ChevronRight, X } from 'lucide-react'
 import { LINKS } from '../../components/ResearchNav'
 import { supabase } from '../../lib/supabase'
@@ -7,11 +8,13 @@ import '@fontsource-variable/inter/wght.css'
 import './RoleFinder.css'
 
 const icons = {
+  Vocabulary: BookOpen,
   'Role Finder': BriefcaseBusiness, Resumes: Files, Run: PlayCircle,
   Review: ListChecks, Data: Database, Results: ChartColumn,
 }
 
 export default function FinderShell({children}) {
+  const active = useLocation().pathname.replace(/\/$/, '')
   const [collapsed,setCollapsed] = useState(false)
   const [open,setOpen] = useState(false)
 
@@ -45,7 +48,7 @@ export default function FinderShell({children}) {
     <div className="rf-body">
       <div className="rf-bar">
         <button aria-label="Toggle navigation" aria-controls="finder-navigation" onClick={toggle}><PanelLeft/></button>
-        <span>Workspace</span><ChevronRight/><b>Role Finder</b>
+        <span>Workspace</span><ChevronRight/><b>{LINKS.find(link=>link.path===active)?.label}</b>
         <small>Admin</small>
       </div>
       {children}

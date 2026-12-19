@@ -10,6 +10,7 @@ import ResearchLogin from './components/ResearchLogin.jsx'
 import ResearchNav from './components/ResearchNav.jsx'
 import RoleFinder from './pages/admin/RoleFinder.jsx'
 import FinderShell from './pages/admin/FinderShell.jsx'
+import Vocabulary from './pages/admin/Vocabulary.jsx'
 import ResearchRunAnalysis from './pages/admin/ResearchRunAnalysis.jsx'
 import ResearchResumeLibrary from './pages/admin/ResearchResumeLibrary.jsx'
 import ResearchResultsHistory from './pages/admin/ResearchResultsHistory.jsx'
@@ -54,6 +55,11 @@ function AdminApp() {
 
   return (
     <Routes>
+      <Route path="/vocabulary" element={
+        <AdminRoute session={session}>
+          <FinderShell><Vocabulary key={session?.user.id} session={session}/></FinderShell>
+        </AdminRoute>
+      } />
       <Route path="/role-finder" element={
         <AdminRoute session={session}>
           <FinderShell><RoleFinder key={session?.user.id} token={session?.access_token} /></FinderShell>

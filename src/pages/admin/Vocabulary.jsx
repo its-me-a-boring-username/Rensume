@@ -1,0 +1,172 @@
+import {useState,useEffect,useRef} from 'react'
+import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud} from 'lucide-react'
+import {supabase} from '../../lib/supabase'
+import {parseBatch,types,relations,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {openReviews} from '../../lib/vocabularyStore'
+import sample from '../../lib/vocabulary-sample.json'
+import './Vocabulary.css'
+
+function download(b){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(b,null,2)],{type:'application/json'}))
+ const link=document.createElement('a')
+ link.href=url
+ link.download=b.batchId+'-'+(b.kind||'suggestions')+'.json'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function Select({label,value,list,onChange}){
+ return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>
+  {list.map(v=><option key={v}>{v}</option>)}
+ </select>
+}
+const tabs=['Batches','Title review','Relationships']
+const icons=[Layers,BookOpen,GitBranch]
+const finished=t=>['Approved','Rejected'].includes(t.status)
+function progress(b){
+ const count=b.titles.filter(finished).length
+ return <div className="vc-progress"><progress max={b.titles.length} value={count}/>{count} of {b.titles.length} reviewed</div>
+}
+
+export default function Vocabulary({session}){
+ const [store,setStore]=useState(null),[sync,setSync]=useState({}),[error,setError]=useState('')
+ useEffect(()=>{
+  let live=true
+  async function init(){
+   const res=await fetch('/api/role-finder',{headers:{Authorization:'Bearer '+session.access_token}})
+   if(!res.ok||!(await res.json()).allowed)throw Error('Sign in with the verified research admin account.')
+   if(!live)return
+   const db=await openReviews(supabase,session.user.id,(id,msg)=>{if(live)setSync(s=>({...s,[id]:msg}))})
+   if(live)setStore(db)
+  }
+  init().catch(e=>{if(live)setError(e.message)})
+  return ()=>{live=false}
+ },[session.user.id])
+ return <main className="vc">{store?<Workspace store={store} sync={sync}/>:<p role="status">{error||'Opening vocabulary…'}</p>}</main>
+}
+function Workspace({store,sync}){
+ const [batches,setBatches]=useState(store.batches),[bid,setBid]=useState(store.batches[0]?.batchId)
+ const [tab,setTab]=useState(0),[id,setId]=useState(''),[filter,setFilter]=useState('All'),[q,setQ]=useState('')
+ const [message,setMessage]=useState('')
+ const file=useRef()
+ const batch=batches.find(b=>b.batchId===bid)
+ const list=batch?.titles||[]
+ const item=list.find(t=>t.id===id)||list.find(t=>!finished(t))||list[0]
+ const index=list.indexOf(item)
+ function save(b){
+  store.save(b)
+  setBatches(bs=>[b,...bs.filter(x=>x.batchId!==b.batchId)])
+ }
+ function open(b,t){
+  setBid(b.batchId);setId(t?.id||'');setTab(1);setQ('');setFilter('All');setMessage('')
+ }
+ function add(raw){
+  const b=parseBatch(raw)
+  if(batches.some(x=>x.batchId===b.batchId))throw Error('That batch ID already exists. Use a new batchId to import a separate copy.')
+  save(b);open(b)
+ }
+ async function upload(f){
+  if(!f)return
+  try{
+   if(f.size>4000000)throw Error('Split the batch into files under 4 MB.')
+   add(JSON.parse(await f.text()))
+  }catch(e){setMessage(e.message)}
+ }
+ function update(t,change){
+  const next={...t,...change,status:change.status||'Modified'}
+  save({...batch,titles:list.map(x=>x===t?next:x)})
+  setId(t.id);setMessage('')
+ }
+ function patch(t,i,delta){
+  update(t,{elements:t.elements.map((e,j)=>i===j?{...e,...delta}:e)})
+ }
+ function move(t){if(t){setId(t.id);setMessage('');window.scrollTo(0,0)}}
+ function decide(status){
+  const elements=structuredClone(item.elements)
+  if(status==='Approved'){
+   const issue=validate(item)
+   if(issue)return setMessage(issue)
+   for(const e of elements)for(const a of e.alternatives)if(a.decision==='Pending')a.decision='Accepted'
+  }
+  update(item,{elements,status})
+  const next=[...list.slice(index+1),...list.slice(0,index)].find(t=>!finished(t)&&t.status!=='Flagged')
+  if(next)move(next)
+  else setMessage('Queue complete. Check flagged titles and export your review.')
+ }
+ const visible=list.filter(t=>(filter==='All'||filter===t.status)&&t.title.toLowerCase().includes(q.trim().toLowerCase()))
+ const prior=batches.filter(b=>b.batchId===bid||!b.batchId.startsWith('sample-')).flatMap(b=>b.titles.filter(t=>t.status==='Approved'&&t!==item).flatMap(t=>t.elements))
+ const good=batch&&approved(batch)
+ const exists=batches.find(b=>b.batchId===sample.batchId)
+ return <>
+  <header className="vc-row"><div><h1>Vocabulary</h1><p>Review title patterns and build the occupational thesaurus.</p></div>
+   <div className="vc-actions"><button onClick={()=>download(sample)}><Download/>Sample JSON</button>
+   <button className="vc-primary" onClick={()=>file.current.click()}><Upload/>Import batch</button>
+   <input ref={file} type="file" hidden accept=".json" onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></div>
+  </header>
+  <nav>{tabs.map((name,i)=>{const Icon=icons[i];return <button key={name} aria-pressed={tab===i} disabled={!!i&&!batch} onClick={()=>{setTab(i);setMessage('');setFilter('All');setQ('')}}><Icon/>{name}</button>})}</nav>
+  {message&&<div className="vc-alert" role="alert">{message}</div>}
+  {tab===0&&<>
+   {!exists&&<section className="vc-welcome"><BookOpen/><h2>Start with eight sample titles</h2>
+   <p>Try splitting expressions, correcting labels and reviewing alternative terms. Sample decisions stay separate from real batches.</p>
+   <button className="vc-primary" onClick={()=>add(sample)}>Try sample batch <ChevronRight/></button></section>}
+   <div className="vc-row"><h2>Research batches ({batches.length})</h2><small>Import suggestions or a saved review as JSON. Up to 200 titles per batch.</small></div>
+   {batches.map(b=><section key={b.batchId} className="vc-row"><div><h3>{b.name}</h3><small>{b.batchId} · {sync[b.batchId]}</small></div>
+    {progress(b)}<div className="vc-actions"><button onClick={()=>download(b)}>Export review</button><button onClick={()=>open(b)}>Open <ChevronRight/></button></div></section>)}
+  </>}
+  {tab!==0&&batch&&<>
+   <section className="vc-row vc-summary"><div><h3>{batch.name}</h3><small role="status"><Cloud/>{sync[bid]}</small></div>
+   {progress(batch)}
+   <div className="vc-actions"><button onClick={()=>download(batch)}><Download/>Full review</button><button disabled={!good.titles.length} onClick={()=>download(good)}>Approved ({good.titles.length})</button></div></section>
+   <div className={tab===1?'vc-layout':''}>
+   <aside><div className="vc-tools"><input placeholder="Find a title…" aria-label="Find title" value={q} onChange={e=>setQ(e.target.value)}/><Select label="Status" list={['All',...statuses]} value={filter} onChange={setFilter}/></div>
+   {!visible.length&&<p>No titles match.</p>}
+   {tab===1&&<div className="vc-queue">{visible.map(t=><button key={t.id} aria-pressed={t===item} onClick={()=>move(t)}><small>{t.id} · {t.status}</small>{t.title}</button>)}</div>}</aside>
+   {tab===1?<article>
+    <div className="vc-row"><small>TITLE {index+1} OF {list.length}　 /　 {item.status}</small>
+    <div className="vc-actions"><button disabled={!index} aria-label="Previous" onClick={()=>move(list[index-1])}><ChevronLeft/></button>
+    <button disabled={index===list.length-1} aria-label="Next" onClick={()=>move(list[index+1])}><ChevronRight/></button></div></div>
+    <h2>{item.title}</h2>
+    {item.postings!=null&&<small>{item.postings} postings · {item.employers??'Unknown'} employers</small>}
+    {item.reason&&<p>{item.reason}</p>}
+    <div className="vc-row"><h3>Title pattern</h3><button onClick={()=>{if(confirm('Restore the original elements and suggestions?'))update(item,{elements:structuredClone(item.original),status:'Pending'})}}><RotateCcw/>Reset</button></div>
+    <small>Merge neighboring elements or split an expression. Check the new labels and replace affected alternatives.</small>
+    <div className="vc-pattern">{item.elements.map((p,i)=>{
+     const change=cut=>update(item,{elements:reshape(item.elements,i,cut)})
+     return <div className="vc-part" key={i}><small>{p.structure}</small><strong>{p.text}</strong>
+      <Select label={'Type of '+p.text} value={p.type} list={types} onChange={type=>patch(item,i,{type})}/>
+      <div className="vc-actions">{words(p.text).length>1&&<select aria-label={'Split '+p.text} value="" onChange={e=>change(+e.target.value)}><option value="" disabled>Split</option>{words(p.text).slice(0,-1).map((w,j)=><option key={j} value={j+1}>After {j+1} · {w}</option>)}</select>}
+      {i+1<item.elements.length&&<button onClick={()=>change(0)}>Merge right</button>}</div></div>
+    })}</div>
+    <h3>Alternative terms</h3>
+    {item.elements.map((p,i)=><Editor key={item.id+i} p={p} prior={prior} patch={d=>patch(item,i,d)}/>)}
+    <label>Review notes<textarea maxLength={1000} value={item.notes} onChange={e=>update(item,{notes:e.target.value})}/></label>
+    <footer><small>Approval accepts all pending alternatives. Rejections stay in the full review.</small>
+    <div className="vc-actions"><button onClick={()=>decide('Flagged')}><Flag/>Flag</button><button onClick={()=>decide('Rejected')}>Reject title</button>
+    <button className="vc-primary" onClick={()=>decide('Approved')}><Check/>Approve & next</button></div></footer>
+   </article>:visible.map(t=><section key={t.id}><div className="vc-row"><h3>{t.title}</h3><button onClick={()=>open(batch,t)}>{t.status} · Review title <ChevronRight/></button></div>
+    {t.elements.map((p,i)=><Editor key={i} p={p} patch={d=>patch(t,i,d)}/>)}</section>)}
+   </div>
+  </>}
+ </>
+}
+
+function Editor({p,prior,patch}){
+ const [label,known]=prior?compare(p,prior):[]
+ function edit(i,delta){
+  patch({alternatives:p.alternatives.map((a,j)=>i===j?{...a,decision:'Pending',...delta}:a)})
+ }
+ return <div className="vc-editor">
+  <div className="vc-row"><div><strong>{p.text}</strong> <small>{p.type} {label&&'· '+label}</small></div>
+  <div className="vc-actions">{known&&<button onClick={()=>patch({alternatives:known})}>Use prior decisions</button>}
+  <button onClick={()=>patch({alternatives:[...p.alternatives,alt()]})}><Plus/>Add alternative</button></div></div>
+  <input aria-label={'Meaning of '+p.text} maxLength={250} value={p.context} placeholder="Optional meaning or contextual exception" onChange={e=>patch({context:e.target.value})}/>
+  {p.alternatives.map((a,i)=><div className="vc-alt" key={i}>
+   <label>Alternative<input maxLength={250} value={a.term} onChange={e=>edit(i,{term:e.target.value})}/></label>
+   {Object.entries({relationship:relations,proximity:distances,direction:directions}).map(([name,list])=>
+    <label key={name}>{name}<Select label={name} list={list} value={a[name]} onChange={v=>edit(i,{[name]:v})}/></label>)}
+   <div className="vc-actions">{['Accepted','Rejected'].map((decision,j)=>
+    <button key={decision} title={decision} aria-label={decision+' '+a.term} aria-pressed={a.decision===decision}
+     onClick={()=>edit(i,{decision:a.decision===decision?'Pending':decision})}>{j?<X/>:<Check/>}</button>)}</div>
+   <details open={!!a.context}><summary>Usage context · {a.decision}</summary><input maxLength={250} aria-label="Usage context" value={a.context} onChange={e=>edit(i,{context:e.target.value})}/></details>
+  </div>)}
+ </div>
+}

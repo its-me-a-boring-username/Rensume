@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 1,
+  "batchId": "sample-01",
+  "name": "Occupational titles · Sample",
+  "titles": [
+    {
+      "id": "T001",
+      "title": "Senior Customer Support Data Analyst",
+      "elements": [
+        {
+          "text": "Senior",
+          "type": "Seniority",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Sr.",
+              "relationship": "Lexical equivalent",
+              "proximity": "Exact",
+              "direction": "Both"
+            }
+          ]
+        },
+        {
+          "text": "Customer Support",
+          "type": "Organizational area",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Customer Service",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            },
+            {
+              "term": "Customer Success",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "Data Analyst",
+          "type": "Function",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Analytics Specialist",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            },
+            {
+              "term": "Data Scientist",
+              "relationship": "Adjacent",
+              "proximity": "Moderate",
+              "direction": "One-way"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T002",
+      "title": "Chief Executive Officer",
+      "elements": [
+        {
+          "text": "Chief Executive Officer",
+          "type": "Function",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "CEO",
+              "relationship": "Lexical equivalent",
+              "proximity": "Exact",
+              "direction": "Both"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T003",
+      "title": "Vice President, ML Research",
+      "elements": [
+        {
+          "text": "Vice President,",
+          "type": "Function",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "VP",
+              "relationship": "Lexical equivalent",
+              "proximity": "Exact",
+              "direction": "Both"
+            }
+          ]
+        },
+        {
+          "text": "ML",
+          "type": "Specialization",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Machine Learning",
+              "relationship": "Lexical equivalent",
+              "proximity": "Exact",
+              "direction": "Both"
+            }
+          ]
+        },
+        {
+          "text": "Research",
+          "type": "Specialization",
+          "structure": "Component",
+          "alternatives": []
+        }
+      ]
+    },
+    {
+      "id": "T004",
+      "title": "Executive Escalations Analyst",
+      "elements": [
+        {
+          "text": "Executive Escalations",
+          "type": "Specialization",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Executive Complaints",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "Analyst",
+          "type": "Function",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Specialist",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T005",
+      "title": "Customer Support Manager",
+      "elements": [
+        {
+          "text": "Customer Support",
+          "type": "Organizational area",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Customer Service",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            },
+            {
+              "term": "Customer Care",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "Manager",
+          "type": "Function",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Supervisor",
+              "relationship": "Adjacent",
+              "proximity": "Moderate",
+              "direction": "One-way"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T006",
+      "title": "Data Analyst III",
+      "elements": [
+        {
+          "text": "Data Analyst",
+          "type": "Function",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Analytics Specialist",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "III",
+          "type": "Seniority",
+          "structure": "Component",
+          "alternatives": []
+        }
+      ]
+    },
+    {
+      "id": "T007",
+      "title": "Trust and Safety Analyst",
+      "elements": [
+        {
+          "text": "Trust and Safety",
+          "type": "Specialization",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "T&S",
+              "relationship": "Lexical equivalent",
+              "proximity": "Exact",
+              "direction": "Both"
+            },
+            {
+              "term": "Platform Safety",
+              "relationship": "Adjacent",
+              "proximity": "Moderate",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "Analyst",
+          "type": "Function",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Specialist",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T008",
+      "title": "Customer Support Specialist",
+      "elements": [
+        {
+          "text": "Customer Support",
+          "type": "Organizational area",
+          "structure": "Expression",
+          "alternatives": [
+            {
+              "term": "Customer Service",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            },
+            {
+              "term": "Customer Success",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        },
+        {
+          "text": "Specialist",
+          "type": "Function",
+          "structure": "Component",
+          "alternatives": [
+            {
+              "term": "Associate",
+              "relationship": "Occupational equivalent",
+              "proximity": "Close",
+              "direction": "One-way"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
