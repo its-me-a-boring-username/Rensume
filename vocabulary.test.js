@@ -51,3 +51,66 @@ test('browser draft survives reload and synchronizes once the table becomes avai
  assert.deepEqual(saved.document,b)
  assert.equal(saved.owner_id,'admin')
 })
+
+function browserStorage(){
+ const map=new Map()
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  get length(){return map.size},key:i=>[...map.keys()][i],getItem:k=>map.get(k),
+  setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)}})
+ return map
+}
+test('remove only the chosen local batch, allow reimport and cancel queued inserts',async()=>{
+ const map=browserStorage(), b=parseBatch(sample)
+ let inserts=0
+ const client={from:()=>({select:()=>({eq:()=>({data:[]})}),insert:()=>{inserts++}})}
+ const db=await openReviews(client,'admin',()=>{})
+ db.save(b)
+ await db.remove(b.batchId)
+ await new Promise(resolve=>setTimeout(resolve,600))
+ assert.equal(inserts,0)
+ assert.equal(map.size,0)
+ const local=await openReviews({},'admin',()=>{})
+ local.save(b)
+ local.save({...b,batchId:'other'})
+ await local.remove(b.batchId)
+ const reloaded=await openReviews({},'admin',()=>{})
+ assert.deepEqual(reloaded.batches.map(x=>x.batchId),['other'])
+ reloaded.save(b)
+ assert.equal(map.size,2)
+})
+test('cloud removal requires ownership and matching revision, keeps failed deletes recoverable',async()=>{
+ const map=browserStorage(), b=parseBatch(sample)
+ const row={batch_id:b.batchId,revision:'rev',document:b}
+ let result={error:{message:'permission denied'}}, filters={}
+ const client={from:()=>({
+  select:()=>({eq:()=>({data:[row],count:1})}),
+  delete:()=>({eq(k,v){filters[k]=v;return this},select:()=>result})
+ })}
+ const db=await openReviews(client,'admin',()=>{})
+ await assert.rejects(db.remove(b.batchId),/permissions/)
+ assert.equal(map.size,1)
+ result={data:[]}
+ await assert.rejects(db.remove(b.batchId),/changed/)
+ assert.equal(map.size,1)
+ const offline=await openReviews({},'admin',()=>{})
+ await assert.rejects(offline.remove(b.batchId),/Reconnect/)
+ assert.equal(map.size,1)
+ result={data:[row]}
+ await db.remove(b.batchId)
+ assert.deepEqual(filters,{owner_id:'admin',batch_id:b.batchId,revision:'rev'})
+ assert.equal(map.size,0)
+})
+test('a second tab cannot remove newer edits, and a complete reload drops deleted synced copies',async()=>{
+ const map=browserStorage(), b=parseBatch(sample)
+ let data=[{batch_id:b.batchId,revision:'rev',document:b}]
+ const client={from:()=>({select:()=>({eq:()=>({data,count:data.length})})})}
+ const db=await openReviews(client,'admin',()=>{})
+ const second=await openReviews({},'admin',()=>{})
+ second.save(b)
+ await assert.rejects(db.remove(b.batchId),/another tab/)
+ assert.equal(map.size,1)
+ browserStorage()
+ await openReviews(client,'admin',()=>{})
+ data=[]
+ assert.deepEqual((await openReviews(client,'admin',()=>{})).batches,[])
+})

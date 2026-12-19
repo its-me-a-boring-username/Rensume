@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef} from 'react'
-import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud} from 'lucide-react'
+import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
 import {parseBatch,types,relations,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
 import {openReviews} from '../../lib/vocabularyStore'
@@ -47,6 +47,7 @@ function Workspace({store,sync}){
  const [batches,setBatches]=useState(store.batches),[bid,setBid]=useState(store.batches[0]?.batchId)
  const [tab,setTab]=useState(0),[id,setId]=useState(''),[filter,setFilter]=useState('All'),[q,setQ]=useState('')
  const [message,setMessage]=useState('')
+ const [removing,setRemoving]=useState('')
  const file=useRef()
  const batch=batches.find(b=>b.batchId===bid)
  const list=batch?.titles||[]
@@ -63,6 +64,22 @@ function Workspace({store,sync}){
   const b=parseBatch(raw)
   if(batches.some(x=>x.batchId===b.batchId))throw Error('That batch ID already exists. Use a new batchId to import a separate copy.')
   save(b);open(b)
+ }
+ async function remove(b){
+  const approvedCount=b.titles.filter(t=>t.status==='Approved').length
+  if(!window.confirm(`Remove “${b.name}” (${b.batchId})?\n\nThis removes the batch and all review edits, including ${approvedCount} approved titles, from this browser and synced storage. Export a review first if you want a backup. Downloaded files are unaffected.`))return
+  setRemoving(b.batchId)
+  setMessage('')
+  try{
+   await store.remove(b.batchId)
+   setBatches(bs=>bs.filter(x=>x.batchId!==b.batchId))
+   if(bid===b.batchId){
+    setBid(batches.find(x=>x.batchId!==b.batchId)?.batchId)
+    setId('');setQ('');setFilter('All')
+   }
+   setMessage(`Removed ${b.name} (${b.batchId}).`)
+  }catch(e){setMessage(e.message)}
+  finally{setRemoving('')}
  }
  async function upload(f){
   if(!f)return
@@ -99,18 +116,22 @@ function Workspace({store,sync}){
  return <>
   <header className="vc-row"><div><h1>Vocabulary</h1><p>Review title patterns and build the occupational thesaurus.</p></div>
    <div className="vc-actions"><button onClick={()=>download(sample)}><Download/>Sample JSON</button>
-   <button className="vc-primary" onClick={()=>file.current.click()}><Upload/>Import batch</button>
+   <button className="vc-primary" disabled={!!removing} onClick={()=>file.current.click()}><Upload/>Import batch</button>
    <input ref={file} type="file" hidden accept=".json" onChange={e=>{upload(e.target.files[0]);e.target.value=''}}/></div>
   </header>
-  <nav>{tabs.map((name,i)=>{const Icon=icons[i];return <button key={name} aria-pressed={tab===i} disabled={!!i&&!batch} onClick={()=>{setTab(i);setMessage('');setFilter('All');setQ('')}}><Icon/>{name}</button>})}</nav>
+  <nav>{tabs.map((name,i)=>{const Icon=icons[i];return <button key={name} aria-pressed={tab===i} disabled={!!removing||!!i&&!batch} onClick={()=>{setTab(i);setMessage('');setFilter('All');setQ('')}}><Icon/>{name}</button>})}</nav>
   {message&&<div className="vc-alert" role="alert">{message}</div>}
   {tab===0&&<>
    {!exists&&<section className="vc-welcome"><BookOpen/><h2>Start with eight sample titles</h2>
    <p>Try splitting expressions, correcting labels and reviewing alternative terms. Sample decisions stay separate from real batches.</p>
-   <button className="vc-primary" onClick={()=>add(sample)}>Try sample batch <ChevronRight/></button></section>}
+   <button className="vc-primary" disabled={!!removing} onClick={()=>add(sample)}>Try sample batch <ChevronRight/></button></section>}
    <div className="vc-row"><h2>Research batches ({batches.length})</h2><small>Import suggestions or a saved review as JSON. Up to 200 titles per batch.</small></div>
    {batches.map(b=><section key={b.batchId} className="vc-row"><div><h3>{b.name}</h3><small>{b.batchId} · {sync[b.batchId]}</small></div>
-    {progress(b)}<div className="vc-actions"><button onClick={()=>download(b)}>Export review</button><button onClick={()=>open(b)}>Open <ChevronRight/></button></div></section>)}
+    {progress(b)}<div className="vc-actions">
+     <button onClick={()=>download(b)}>Export review</button>
+     <button disabled={!!removing} aria-label={`Remove batch ${b.name} (${b.batchId})`} onClick={()=>remove(b)}><Trash2/>{removing===b.batchId?'Removing…':'Remove'}</button>
+     <button disabled={!!removing} onClick={()=>open(b)}>Open <ChevronRight/></button>
+    </div></section>)}
   </>}
   {tab!==0&&batch&&<>
    <section className="vc-row vc-summary"><div><h3>{batch.name}</h3><small role="status"><Cloud/>{sync[bid]}</small></div>

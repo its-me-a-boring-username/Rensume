@@ -9,7 +9,7 @@ create table if not exists public.vocabulary_batches (
 );
 alter table public.vocabulary_batches enable row level security;
 revoke all on public.vocabulary_batches from public, anon, authenticated;
-grant select, insert on public.vocabulary_batches to authenticated;
+grant select, insert, delete on public.vocabulary_batches to authenticated;
 grant update (revision, document) on public.vocabulary_batches to authenticated;
 drop policy if exists vocabulary_owner on public.vocabulary_batches;
 create policy vocabulary_owner on public.vocabulary_batches for all to authenticated
