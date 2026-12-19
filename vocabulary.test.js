@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parseBatch,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
+import {parseBatch,atomic,molecular,alternateTitle,typesFor,relationsFor,retype,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
 import {openReviews} from './src/lib/vocabularyStore.js'
 const sample=JSON.parse(readFileSync('src/lib/vocabulary-sample.json','utf8'))
-test('context flags survive review, reset and approved export and conflict with different prior flags',()=>{
+test('legacy context flags survive review, reset and approved export and conflict with different prior flags',()=>{
  const raw=structuredClone(sample)
  const a=raw.titles[0].elements[1].alternatives[0]
- assert.equal(parseBatch(raw).titles[0].elements[1].alternatives[0].contextDependent,false)
+ assert.equal(parseBatch(raw).titles[0].elements[1].alternatives[0].contextDependent,undefined)
  a.contextDependent='false'
  assert.throws(()=>parseBatch(raw))
  a.contextDependent=true
@@ -26,7 +26,7 @@ test('context flags survive review, reset and approved export and conflict with 
 test('import, split, merge and restore preserve source and invalidate stale alternatives',()=>{
  const b=parseBatch(sample),t=b.titles[0]
  const split=reshape(t.elements,1,1)
- assert.deepEqual(split.map(x=>x.text),['Senior','Customer','Support','Data Analyst'])
+ assert.deepEqual(split.map(x=>x.text),['Senior','Customer','Support','Data','Analyst'])
  t.elements=reshape(split,1)
  assert.equal(t.elements[1].alternatives.length,0)
  assert.equal(t.original[1].alternatives.length,2)
@@ -132,4 +132,49 @@ test('a second tab cannot remove newer edits, and a complete reload drops delete
  await openReviews(client,'admin',()=>{})
  data=[]
  assert.deepEqual((await openReviews(client,'admin',()=>{})).batches,[])
+})
+
+test('only atomic functions and expressions allow a complete title',()=>{
+ const b=parseBatch(sample),parts=b.titles[0].elements
+ const recruiter=b.titles.at(-1).elements[0]
+ assert.equal(recruiter.type,atomic)
+ assert.ok(relationsFor(recruiter).includes(alternateTitle))
+ assert.ok(relationsFor(parts[1]).includes(alternateTitle))
+ assert.ok(!typesFor(parts[1]).includes(molecular))
+ for(const type of typesFor(recruiter).filter(t=>t!==atomic)){
+  assert.ok(!relationsFor({...recruiter,type}).includes(alternateTitle))
+  const invalid=structuredClone(sample)
+  invalid.titles.at(-1).elements[0].type=type
+  assert.throws(()=>parseBatch(invalid))
+ }
+ const invalid=structuredClone(sample)
+ invalid.titles[0].elements[1].type=molecular
+ assert.throws(()=>parseBatch(invalid))
+ assert.equal(reshape(parts,2)[2].type,'Specialization')
+ assert.equal(reshape([{...parts[3]},parts[2]],0)[0].type,atomic)
+})
+test('changing eligibility preserves terms, blocks approval and allows a saved draft',()=>{
+ const b=parseBatch(sample),t=b.titles.at(-1)
+ t.status='Modified'
+ t.elements[0].alternatives[0].decision='Accepted'
+ t.elements[0]=retype(t.elements[0],molecular)
+ const a=t.elements[0].alternatives[0]
+ assert.equal(a.term,'Talent Acquisition Specialist')
+ assert.equal(a.relationship,'')
+ assert.equal(a.decision,'Pending')
+ assert.ok(validate(t))
+ assert.deepEqual(parseBatch(b),b)
+ a.decision='Rejected'
+ t.status='Approved'
+ assert.equal(approved(parseBatch(b)).titles[0].elements[0].alternatives.length,0)
+})
+test('legacy reviews keep decisions and do not guess single-word function types',()=>{
+ const b=parseBatch(sample),t=b.titles.at(-1)
+ t.status='Approved'
+ for(const parts of [t.elements,t.original]){
+  parts[0].type='Function'
+  parts[0].alternatives[0].relationship='Occupational equivalent'
+ }
+ t.elements[0].alternatives[0].decision='Accepted'
+ assert.deepEqual(parseBatch(b),b)
 })

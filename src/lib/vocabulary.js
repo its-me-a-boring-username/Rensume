@@ -1,12 +1,23 @@
-export const types=['Seniority','Function','Specialization','Organizational area']
-export const relations=['Lexical equivalent','Occupational equivalent','Generalization','Specialization','Hierarchical','Adjacent','Transferable']
+export const atomic='Function (atomic)',molecular='Function (molecular)',alternateTitle='Alternate title'
+export const types=['Seniority','Specialization','Organizational area',atomic,molecular]
+export const relations=['Lexical equivalent','Occupational equivalent','Generalization','Specialization','Hierarchical','Adjacent','Transferable',alternateTitle]
+export const typesFor=p=>p.structure==='Expression'?types.filter(t=>t!==molecular):types
+export const relationsFor=p=>p.structure==='Expression'||p.type===atomic?relations:relations.filter(r=>r!==alternateTitle)
+export function retype(p,type){
+ const next={...p,type}
+ const allowed=relationsFor(next)
+ return {...next,alternatives:p.alternatives.map(a=>allowed.includes(a.relationship)?a:{...a,relationship:'',decision:a.decision==='Rejected'?'Rejected':'Pending'})}
+}
 export const distances=['Exact','Very close','Close','Moderate','Distant']
 export const directions=['One-way','Both']
 export const statuses=['Pending','Modified','Flagged','Approved','Rejected']
 export const key=s=>s.trim().toLowerCase().replace(/[,;:]$/,'').replace(/\s+/g,' ')
 export const words=s=>s.trim().split(/\s+/)
-export const part=(text,type)=>({text,type,structure:words(text).length>1?'Expression':'Component',context:'',alternatives:[]})
-export const alt=(term='')=>({term,relationship:relations[1],proximity:'Close',direction:'One-way',context:'',contextDependent:false,decision:'Pending'})
+export function part(text,type){
+ const expression=words(text).length>1
+ return {text,type:expression&&[molecular,'Function'].includes(type)?atomic:type,structure:expression?'Expression':'Component',context:'',alternatives:[]}
+}
+export const alt=(term='')=>({term,relationship:relations[1],proximity:'Close',direction:'One-way',context:'',decision:'Pending'})
 export function reshape(parts,i,cut){
  const p=parts[i],w=words(p.text),out=parts.slice()
  if(cut>0&&cut<w.length)out.splice(i,1,part(w.slice(0,cut).join(' '),p.type),part(w.slice(cut).join(' '),p.type))
@@ -21,6 +32,7 @@ export function validate(t){
  const seen=new Set()
  for(const p of t.elements)for(const a of p.alternatives){
   if(a.decision==='Rejected')continue
+  if(!relationsFor(p).includes(a.relationship))return 'Choose a valid relationship for '+a.term+' or reject the suggestion.'
   const k=JSON.stringify([key(p.text),key(p.context),key(a.term),key(a.context)])
   if(!key(a.term)||key(a.term)===key(p.text)||seen.has(k))return 'Enter a distinct alternative for '+p.text+' or reject the suggestion.'
   seen.add(k)
@@ -37,14 +49,15 @@ export function parseBatch(b){
   function read(parts,edited){
    check(Array.isArray(parts)&&parts.length&&words(parts.map(p=>p.text).join(' ')).join(' ')===words(t.title).join(' '),msg)
    return parts.map(p=>{
-    check(string(p.text)&&p.text.trim()&&types.includes(p.type)&&string(p.context??'')&&Array.isArray(p.alternatives??[]),msg)
+    check(string(p.text)&&p.text.trim()&&(typesFor(p).includes(p.type)||p.type==='Function')&&string(p.context??'')&&Array.isArray(p.alternatives??[]),msg)
     const e=part(p.text.trim(),p.type)
     check(e.structure===p.structure,msg)
     return {...e,context:p.context??'',alternatives:(p.alternatives??[]).map(a=>{
      const decision=edited?a.decision:'Pending'
-     check(string(a.term)&&(edited||a.term.trim())&&relations.includes(a.relationship)&&distances.includes(a.proximity)&&directions.includes(a.direction)&&string(a.context??'')&&['Accepted','Rejected','Pending'].includes(decision),msg)
+     const validRelation=relationsFor(e).includes(a.relationship)||(edited&&a.relationship===''&&decision!=='Accepted')
+     check(string(a.term)&&(edited||a.term.trim())&&validRelation&&distances.includes(a.proximity)&&directions.includes(a.direction)&&string(a.context??'')&&['Accepted','Rejected','Pending'].includes(decision),msg)
      check(a.contextDependent===undefined||typeof a.contextDependent==='boolean',msg)
-     return {term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',contextDependent:a.contextDependent??false,decision}
+     return {term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',...(a.contextDependent?{contextDependent:true}:{}),decision}
     })}
    })
   }

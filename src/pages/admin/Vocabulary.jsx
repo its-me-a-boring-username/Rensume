@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
-import {parseBatch,types,relations,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {parseBatch,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -16,6 +16,7 @@ function download(b){
 }
 function Select({label,value,list,onChange}){
  return <select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>
+  {!list.includes(value)&&<option disabled value={value}>{value==='Function'?'Choose function type':'Choose relationship'}</option>}
   {list.map(v=><option key={v}>{v}</option>)}
  </select>
 }
@@ -100,6 +101,7 @@ function Workspace({store,sync}){
  function decide(status){
   const elements=structuredClone(item.elements)
   if(status==='Approved'){
+   if(elements.some(p=>p.type==='Function'))return setMessage('Choose atomic or molecular for each unclassified function in this older batch.')
    const issue=validate(item)
    if(issue)return setMessage(issue)
    for(const e of elements)for(const a of e.alternatives)if(a.decision==='Pending')a.decision='Accepted'
@@ -122,7 +124,7 @@ function Workspace({store,sync}){
   <nav>{tabs.map((name,i)=>{const Icon=icons[i];return <button key={name} aria-pressed={tab===i} disabled={!!removing||!!i&&!batch} onClick={()=>{setTab(i);setMessage('');setFilter('All');setQ('')}}><Icon/>{name}</button>})}</nav>
   {message&&<div className="vc-alert" role="alert">{message}</div>}
   {tab===0&&<>
-   {!exists&&<section className="vc-welcome"><BookOpen/><h2>Start with eight sample titles</h2>
+   {!exists&&<section className="vc-welcome"><BookOpen/><h2>Start with {sample.titles.length} sample titles</h2>
    <p>Try splitting expressions, correcting labels and reviewing alternative terms. Sample decisions stay separate from real batches.</p>
    <button className="vc-primary" disabled={!!removing} onClick={()=>add(sample)}>Try sample batch <ChevronRight/></button></section>}
    <div className="vc-row"><h2>Research batches ({batches.length})</h2><small>Import suggestions or a saved review as JSON. Up to 200 titles per batch.</small></div>
@@ -154,7 +156,7 @@ function Workspace({store,sync}){
     <div className="vc-pattern">{item.elements.map((p,i)=>{
      const change=cut=>update(item,{elements:reshape(item.elements,i,cut)})
      return <div className="vc-part" key={i}><small>{p.structure}</small><strong>{p.text}</strong>
-      <Select label={'Type of '+p.text} value={p.type} list={types} onChange={type=>patch(item,i,{type})}/>
+      <Select label={'Type of '+p.text} value={p.type} list={typesFor(p)} onChange={type=>patch(item,i,retype(p,type))}/>
       <div className="vc-actions">{words(p.text).length>1&&<select aria-label={'Split '+p.text} value="" onChange={e=>change(+e.target.value)}><option value="" disabled>Split</option>{words(p.text).slice(0,-1).map((w,j)=><option key={j} value={j+1}>After {j+1} · {w}</option>)}</select>}
       {i+1<item.elements.length&&<button onClick={()=>change(0)}>Merge right</button>}</div></div>
     })}</div>
@@ -178,37 +180,37 @@ const guide={
  Specialization:['The alternative narrows the scope.','Escalations → Executive Escalations'],
  Hierarchical:['The rank or level of responsibility changes.','Analyst II → Analyst III'],
  Adjacent:['Related roles have distinct responsibilities.','Recruiter ↔ Sourcer in hiring'],
+ 'Alternate title':['A complete title for an expression or atomic function. Check compatibility with surrounding terms.','Recruiter → Talent Acquisition Specialist'],
  Transferable:['Different work draws on shared capabilities.','Teacher → Instructional Designer']
 }
 function RelationshipReference({titles,review}){
  const [expanded,setExpanded]=useState(false)
  const [query,setQuery]=useState('')
- const [conditional,setConditional]=useState(false)
  const rows=titles.flatMap(t=>t.elements.flatMap(p=>p.alternatives.map(a=>({t,p,a}))))
- const shown=expanded?rows.filter(({t,p,a})=>(!conditional||a.contextDependent)&&
-  [t.id,t.title,p.text,p.context,a.term,a.relationship,a.proximity,a.direction,a.context,a.decision].join(' ').toLowerCase().includes(query.trim().toLowerCase())):[]
+ const shown=expanded?rows.filter(({t,p,a})=>
+  [t.id,t.title,p.text,p.type,p.context,a.term,a.relationship,a.proximity,a.direction,a.context,a.decision].join(' ').toLowerCase().includes(query.trim().toLowerCase())):[]
  return <div className="vc-reference">
-  <details><summary>Relationship guide · 7 types</summary>
+  <details><summary>Relationship guide · {relations.length} types</summary>
    <div className="vc-scroll"><table aria-label="Relationship definitions">
     <thead><tr><th>Relationship</th><th>When to use it</th><th>Example</th></tr></thead>
     <tbody>{relations.map(name=><tr key={name}><th scope="row">{name}</th>{guide[name].map(text=><td key={text}>{text}</td>)}</tr>)}</tbody>
    </table></div>
    <p><strong>Proximity</strong> describes the change in meaning. Exact preserves meaning, Very close has minimal differences, Close has substantial overlap, Moderate needs more evidence and Distant has limited overlap.</p>
    <p><strong>Direction</strong> tells you which way the link works. One-way goes from the source to the alternative. Both allows the reverse under the same conditions.</p>
-   <p><strong>Context dependent</strong> means the link only fits a particular meaning or field. Record the condition under Usage context. A recruiter may work with a talent sourcer, while a procurement sourcer finds suppliers. Accountant and Auditor overlap in financial audits, but a quality assurance audit can involve different work.</p>
+   <p><strong>Atomic functions</strong> identify an occupation on their own, such as Recruiter. All expressions stay intact. Both can have alternate titles. Seniority can carry over freely. Check specializations and organizational areas for compatibility.</p>
+   <p><strong>Molecular functions</strong> depend on context. Data qualifies Analyst and Executive qualifies Assistant. Neither function can take an alternate title. Use the notes to record restrictions, such as financial auditing versus quality assurance.</p>
   </details>
   <details onToggle={e=>setExpanded(e.currentTarget.open)}><summary>Full relationship table ({rows.length})</summary>
    {expanded&&<>
     <div className="vc-tools"><input type="search" aria-label="Search relationships" placeholder="Search titles, terms or context…" value={query} onChange={e=>setQuery(e.target.value)}/>
-     <label><input type="checkbox" checked={conditional} onChange={e=>setConditional(e.target.checked)}/>Context dependent only</label>
      <small role="status">{shown.length} of {rows.length}</small></div>
     {shown.length?<div className="vc-scroll"><table aria-label="All relationships in this batch">
      <thead><tr>{['Title','Source','Alternative','Relationship','Proximity','Direction','Usage context','Decision'].map(h=><th key={h}>{h}</th>)}</tr></thead>
      <tbody>{shown.map(({t,p,a},i)=><tr key={i}>
       <td><button onClick={e=>{e.currentTarget.closest('details').open=false;review(t)}}>{t.id} · {t.title}</button></td>
       <td>{p.text}<small>{p.type}</small>{p.context&&<small>{p.context}</small>}</td>
-      <td>{a.term}</td><td>{a.relationship}</td><td>{a.proximity}</td><td>{a.direction}</td>
-      <td>{a.contextDependent&&<strong>Context dependent</strong>}{a.context||'—'}</td><td>{a.decision}</td>
+      <td>{a.term}</td><td>{a.relationship||'Needs review'}</td><td>{a.proximity}</td><td>{a.direction}</td>
+      <td>{p.type===molecular&&<strong>Context dependent</strong>}{a.context||'—'}</td><td>{a.decision}</td>
      </tr>)}</tbody>
     </table></div>:<p>No relationships to display.</p>}
    </>}
@@ -228,17 +230,14 @@ function Editor({p,prior,patch}){
   <input aria-label={'Meaning of '+p.text} maxLength={250} value={p.context} placeholder="Optional meaning or contextual exception" onChange={e=>patch({context:e.target.value})}/>
   {p.alternatives.map((a,i)=><div className="vc-alt" key={i}>
    <label>Alternative<input maxLength={250} value={a.term} onChange={e=>edit(i,{term:e.target.value})}/></label>
-   {Object.entries({relationship:relations,proximity:distances,direction:directions}).map(([name,list])=>
+   {Object.entries({relationship:relationsFor(p),proximity:distances,direction:directions}).map(([name,list])=>
     <label key={name}>{name}<Select label={name} list={list} value={a[name]} onChange={v=>edit(i,{[name]:v})}/></label>)}
    <div className="vc-actions">{['Accepted','Rejected'].map((decision,j)=>
-    <button key={decision} title={decision} aria-label={decision+' '+a.term} aria-pressed={a.decision===decision}
+    <button key={decision} title={decision} disabled={!a.relationship&&decision==='Accepted'} aria-label={decision+' '+a.term} aria-pressed={a.decision===decision}
      onClick={()=>edit(i,{decision:a.decision===decision?'Pending':decision})}>{j?<X/>:<Check/>}</button>)}</div>
-   <div className="vc-condition">
-    <label><input type="checkbox" checked={a.contextDependent} aria-label={`Context dependent for ${p.text} and ${a.term}`} onChange={e=>edit(i,{contextDependent:e.target.checked})}/>Context dependent</label>
-    <details open={a.contextDependent||!!a.context}><summary>Usage context · {a.decision}</summary>
-     <input maxLength={250} aria-label={`Usage context for ${p.text} and ${a.term}`} placeholder={a.contextDependent?'When does this relationship apply? What should be excluded?':'Optional usage notes'} value={a.context} onChange={e=>edit(i,{context:e.target.value})}/>
-    </details>
-   </div>
+   <details open={!!a.context||!!a.contextDependent}><summary>Usage context · {a.decision}{p.type===molecular?' · Context dependent':a.contextDependent?' · Previously flagged':''}</summary>
+    <input maxLength={250} aria-label={`Usage context for ${p.text} and ${a.term}`} placeholder="Optional conditions or exclusions" value={a.context} onChange={e=>edit(i,{context:e.target.value})}/>
+   </details>
   </div>)}
  </div>
 }
