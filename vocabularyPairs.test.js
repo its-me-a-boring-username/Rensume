@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseBatch,approved,part,alt,atomic,molecular} from './src/lib/vocabulary.js'
-import {pairConflicts,applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
+import {reviewQueue,pairConflicts,applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
 
 function make(id,from,to,type=molecular,direction='Both'){
  const p=part(from,type)
@@ -128,4 +128,28 @@ test('flags clear on both pending records when the directions agree',()=>{
  first(a).proximity=first(b).proximity
  first(a).decision='Rejected'
  assert.deepEqual(counts(),[0,0])
+})
+
+test('all records with conflicts enter Flagged until their last conflict clears',()=>{
+ const a=make('T004','Accountant','Controller',atomic,'One-way')
+ const b=make('T009','Controller','Accountant',atomic,'Both')
+ const c=make('other','Accountant','Controller',atomic,'One-way')
+ const manual=make('manual','Lead','Manager')
+ const normal=make('normal','Recruiter','Headhunter')
+ const all=[a,b,c,manual,normal]
+ const titles=all.map(x=>x.titles[0])
+ titles[0].status='Approved'
+ titles[3].status='Flagged'
+ const get=()=>reviewQueue(titles,pairConflicts(all,a))
+ const q=get()
+ assert.deepEqual(q.flagged,titles.slice(0,4))
+ assert.equal(q.next(titles[0],'Flagged',q.flagged),titles[1])
+ assert.equal(q.next(titles[0],'All',titles),titles[4])
+ first(a).direction='Both'
+ assert.equal(get().conflicts.size,3)
+ first(c).direction='Both'
+ assert.deepEqual(get().flagged,[titles[3]])
+ assert.equal(get().status(titles[0]),'Approved')
+ assert.equal(get().status(titles[1]),'Pending')
+ assert.equal(apply([manual],{proximity:'Moderate'}).updated[0].titles[0].status,'Flagged')
 })

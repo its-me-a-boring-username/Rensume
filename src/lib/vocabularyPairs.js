@@ -83,7 +83,7 @@ export function applyPair(batches,batch,title,p,a,delta){
  const source={...next,linkedFrom:from}
  changes.set(a,source)
  const updated=replace(batches,changes).map(b=>b.batchId!==batch.batchId?b:{...b,titles:b.titles.map(t=>
-  t.id===title.id&&(t.status!=='Approved'||source.decision==='Pending')?{...t,status:'Modified'}:t)})
+  t.id===title.id&&t.status!=='Flagged'&&(t.status!=='Approved'||source.decision==='Pending')?{...t,status:'Modified'}:t)})
  return {updated,count:changes.size,skipped}
 }
 
@@ -105,4 +105,20 @@ export function pairConflicts(batches,batch){
    a.direction!==other.direction || (a.direction==='Both'&&
     (a.relationship!==other.relationship||a.proximity!==other.proximity)))
  }
+}
+
+// Compute the queue from current links, including links in other saved batches.
+// Never overwrite a human flag or an approval with an automatic flag.
+export function reviewQueue(titles,warnings){
+ const conflicts=new Set(titles.filter(t=>t.elements.some(p=>
+  p.alternatives.some(a=>warnings(p,a).length))))
+ const status=t=>conflicts.has(t)?'Flagged':t.status
+ const flagged=titles.filter(t=>status(t)==='Flagged')
+ const outstanding=t=>['Pending','Modified'].includes(status(t))
+ function next(t,filter,visible){
+  const i=titles.indexOf(t)
+  const ordered=[...titles.slice(i+1),...titles.slice(0,i)]
+  return ordered.find(x=>filter==='Flagged'?visible.includes(x):outstanding(x))
+ }
+ return {conflicts,status,flagged,outstanding,next}
 }

@@ -2,7 +2,7 @@ import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
 import {parseBatch,cleanPattern,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
-import {pairIndex,prefill,applyPair,pairConflicts} from '../../lib/vocabularyPairs'
+import {pairIndex,prefill,applyPair,pairConflicts,reviewQueue} from '../../lib/vocabularyPairs'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -54,12 +54,13 @@ function Workspace({store,sync}){
  const file=useRef()
  const batch=batches.find(b=>b.batchId===bid)
  const list=batch?.titles||[]
- const item=list.find(t=>t.id===id)||list.find(t=>!finished(t))||list[0]
+ const warnings=batch&&pairConflicts(batches,batch)
+ const queue=reviewQueue(list,warnings)
+ const item=list.find(t=>t.id===id)||list.find(queue.outstanding)||queue.flagged[0]||list[0]
  const index=list.indexOf(item)
  const cleaned=item&&cleanPattern(item.elements)
  const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
  const lookup=batch&&pairIndex(batches,batch)
- const warnings=batch&&pairConflicts(batches,batch)
  function persist(next){
   for(const b of next)if(!batches.includes(b))store.save(b)
   setBatches(next)
@@ -72,6 +73,7 @@ function Workspace({store,sync}){
  function syncPair(t,p,a,delta){
   const {updated,count,skipped}=applyPair(batches,batch,t,p,a,delta)
   setUndo(batches)
+  setId(t.id)
   persist(updated)
   setMessage(`Updated ${count} occurrence${count===1?'':'s'} of ${p.text} ↔ ${a.term}.${skipped?' Skipped '+skipped+' incompatible occurrences.':''}`)
  }
@@ -107,7 +109,7 @@ function Workspace({store,sync}){
   }catch(e){setMessage(e.message)}
  }
  function update(t,change){
-  const next={...t,...change,status:change.status||'Modified'}
+  const next={...t,...change,status:change.status||(t.status==='Flagged'?'Flagged':'Modified')}
   save({...batch,titles:list.map(x=>x===t?next:x)},change.status==='Approved')
   setId(t.id);setMessage('')
  }
@@ -124,11 +126,21 @@ function Workspace({store,sync}){
    for(const e of elements)for(const a of e.alternatives)if(a.decision==='Pending')a.decision='Accepted'
   }
   update(item,{elements,status})
-  const next=[...list.slice(index+1),...list.slice(0,index)].find(t=>!finished(t)&&t.status!=='Flagged')
+  const next=queue.next(item,filter,visible)
   if(next)move(next)
-  else setMessage('Queue complete. Check flagged titles and export your review.')
+  else setMessage(filter==='Flagged'?'No other matching flags. Check the queue or switch to All.':'Review pass complete. Check Flagged for outstanding issues.')
  }
- const visible=list.filter(t=>(filter==='All'||filter===t.status)&&t.title.toLowerCase().includes(q.trim().toLowerCase()))
+ const matches=t=>t.title.toLowerCase().includes(q.trim().toLowerCase())
+ const visible=list.filter(t=>(filter==='All'||filter===queue.status(t))&&matches(t))
+ const previous=filter==='Flagged'?list.slice(0,index).reverse().find(t=>visible.includes(t)):list[index-1]
+ const following=filter==='Flagged'?list.slice(index+1).find(t=>visible.includes(t)):list[index+1]
+ function chooseFilter(value,clearSearch=false){
+  setFilter(value);setMessage('');if(clearSearch)setQ('')
+  if(value==='Flagged'){
+   const first=clearSearch?queue.flagged[0]:queue.flagged.find(matches)
+   setId(first?.id||'')
+  }
+ }
  const prior=batches.filter(b=>b.batchId===bid||!b.batchId.startsWith('sample-')).flatMap(b=>b.titles.filter(t=>t.status==='Approved'&&t!==item).flatMap(t=>t.elements))
  const good=batch&&approved(batch)
  const exists=batches.find(b=>b.batchId===sample.batchId)
@@ -156,16 +168,18 @@ function Workspace({store,sync}){
   {tab!==0&&batch&&<>
    <section className="vc-row vc-summary"><div><h3>{batch.name}</h3><small role="status"><Cloud/>{sync[bid]}</small></div>
    {progress(batch)}
+   <button aria-pressed={filter==='Flagged'} onClick={()=>chooseFilter(filter==='Flagged'?'All':'Flagged',true)}><Flag/>Flagged ({queue.flagged.length})</button>
    <div className="vc-actions"><button onClick={()=>download(batch)}><Download/>Full review</button><button disabled={!good.titles.length} onClick={()=>download(good)}>Approved ({good.titles.length})</button></div></section>
    <RelationshipReference key={bid} titles={list} review={t=>open(batch,t)}/>
    <div className={tab===1?'vc-layout':''}>
-   <aside><div className="vc-tools"><input placeholder="Find a title…" aria-label="Find title" value={q} onChange={e=>setQ(e.target.value)}/><Select label="Status" list={['All',...statuses]} value={filter} onChange={setFilter}/></div>
-   {!visible.length&&<p>No titles match.</p>}
-   {tab===1&&<div className="vc-queue">{visible.map(t=><button key={t.id} aria-pressed={t===item} onClick={()=>move(t)}><small>{t.id} · {t.status}{t.elements.some(p=>p.alternatives.some(a=>warnings(p,a).length))&&<strong className="vc-flag"> · Conflict</strong>}</small>{t.title}</button>)}</div>}</aside>
-   {tab===1?<article>
-    <div className="vc-row"><small>TITLE {index+1} OF {list.length}　 /　 {item.status}</small>
-    <div className="vc-actions"><button disabled={!index} aria-label="Previous" onClick={()=>move(list[index-1])}><ChevronLeft/></button>
-    <button disabled={index===list.length-1} aria-label="Next" onClick={()=>move(list[index+1])}><ChevronRight/></button></div></div>
+   <aside><div className="vc-tools"><input placeholder="Find a title…" aria-label="Find title" value={q} onChange={e=>setQ(e.target.value)}/><Select label="Status" list={['All',...statuses]} value={filter} onChange={chooseFilter}/></div>
+   {filter==='Flagged'&&<small>Includes manual flags and unresolved conflicts. Automatic flags clear when the last conflict is resolved.</small>}
+   {!visible.length&&<p>{filter==='Flagged'&&!q?'No flagged titles.':'No titles match.'}</p>}
+   {tab===1&&<div className="vc-queue">{visible.map(t=><button key={t.id} aria-pressed={t===item} onClick={()=>move(t)}><small>{t.id} · {queue.status(t)}{queue.conflicts.has(t)&&<strong className="vc-flag"> · Conflict</strong>}</small>{t.title}</button>)}</div>}</aside>
+   {tab===1?filter==='Flagged'&&!visible.length&&item.id!==id?<article><h3>No matching flags</h3><button onClick={()=>chooseFilter('All')}>Show all titles</button></article>:<article>
+    <div className="vc-row"><small>TITLE {index+1} OF {list.length}　 /　 {queue.status(item)}{queue.conflicts.has(item)&&(item.status==='Flagged'?' · Manual and conflict':' · Conflict · '+item.status)}</small>
+    <div className="vc-actions"><button disabled={!previous} aria-label="Previous" onClick={()=>move(previous)}><ChevronLeft/></button>
+    <button disabled={!following} aria-label="Next" onClick={()=>move(following)}><ChevronRight/></button></div></div>
     <h2>{item.title}</h2>
     {item.postings!=null&&<small>{item.postings} postings · {item.employers??'Unknown'} employers</small>}
     {item.reason&&<p>{item.reason}</p>}
@@ -197,7 +211,7 @@ function Workspace({store,sync}){
     <footer><small>Approval accepts all pending alternatives. Rejections stay in the full review.</small>
     <div className="vc-actions"><button onClick={()=>decide('Flagged')}><Flag/>Flag</button><button onClick={()=>decide('Rejected')}>Reject title</button>
     <button className="vc-primary" onClick={()=>decide('Approved')}><Check/>Approve & next</button></div></footer>
-   </article>:visible.map(t=><section key={t.id}><div className="vc-row"><h3>{t.title}</h3><button onClick={()=>open(batch,t)}>{t.status} · Review title <ChevronRight/></button></div>
+   </article>:visible.map(t=><section key={t.id}><div className="vc-row"><h3>{t.title}</h3><button onClick={()=>{open(batch,t);if(filter==='Flagged')setFilter('Flagged')}}>{queue.status(t)} · Review title <ChevronRight/></button></div>
     {t.elements.map((p,i)=><Editor key={i} p={p} lookup={lookup} warnings={warnings} syncPair={(a,d)=>syncPair(t,p,a,d)} patch={d=>patch(t,i,d)}/>)}</section>)}
    </div>
   </>}
