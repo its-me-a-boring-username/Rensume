@@ -116,7 +116,7 @@ export function validate(t){
 }
 export function parseBatch(b){
  check(b?.schemaVersion===1&&id(b.batchId)&&string(b.name)&&b.name.trim()&&Array.isArray(b.titles)&&b.titles.length&&b.titles.length<=200,'Use the sample JSON format with a unique batchId and 1–200 titles.')
- const ids=new Set(),review=b.kind==='review'
+ const ids=new Set(),review=b.kind==='review',published=b.kind==='approved'
  const titles=b.titles.map((t,i)=>{
   const msg='Check title '+(i+1)+' for invalid fields, duplicate IDs or missing words.'
   check(t&&id(t.id)&&!ids.has(t.id)&&string(t.title)&&t.title.trim(),msg)
@@ -128,17 +128,19 @@ export function parseBatch(b){
     const e=part(p.text.trim(),p.type)
     check(e.structure===p.structure,msg)
     return {...e,context:p.context??'',alternatives:(p.alternatives??[]).map(a=>{
-     const decision=edited?a.decision:'Pending'
+     const decision=edited?(published?'Accepted':a.decision):'Pending'
+     const linkedFrom=edited&&a.linkedFrom
+     if(linkedFrom)check(string(linkedFrom),msg)
      const validRelation=relationsFor(e).includes(a.relationship)||(edited&&a.relationship===''&&decision!=='Accepted')
      check(string(a.term)&&(edited||a.term.trim())&&validRelation&&distances.includes(a.proximity)&&directions.includes(a.direction)&&string(a.context??'')&&['Accepted','Rejected','Pending'].includes(decision),msg)
      check(a.contextDependent===undefined||typeof a.contextDependent==='boolean',msg)
-     return {term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',...(a.contextDependent?{contextDependent:true}:{}),decision}
+     return {...(linkedFrom?{linkedFrom}:{}),term:a.term,relationship:a.relationship,proximity:a.proximity,direction:a.direction,context:a.context??'',...(a.contextDependent?{contextDependent:true}:{}),decision}
     })}
    })
   }
-  const status=review?t.status:'Pending'
+  const status=published?'Approved':review?t.status:'Pending'
   check(statuses.includes(status)&&string(t.notes??'',1000)&&string(t.reason??'',1000),msg)
-  const row={id:t.id,title:t.title,original:read(review?t.original:t.elements,false),elements:read(t.elements,review),status,reason:t.reason||'',notes:t.notes||''}
+  const row={id:t.id,title:t.title,original:read(review?t.original:t.elements,false),elements:read(t.elements,review||published),status,reason:t.reason||'',notes:t.notes||''}
   // Preserve the raw suggestions and any deliberate human edits.
   if(status==='Pending')row.elements=cleanPattern(row.elements)
   for(const k of ['postings','employers'])if(Number.isSafeInteger(t[k])&&t[k]>=0)row[k]=t[k]
@@ -148,7 +150,7 @@ export function parseBatch(b){
  return {schemaVersion:1,kind:'review',name:b.name,batchId:b.batchId,titles}
 }
 export function approved(b){
- return {...b,kind:'approved',titles:b.titles.filter(t=>t.status==='Approved').map(({id,title,elements})=>({id,title,elements:elements.map(p=>({...p,alternatives:p.alternatives.filter(a=>a.decision==='Accepted')}))}))}
+ return {...b,kind:'approved',titles:b.titles.filter(t=>t.status==='Approved').map(({id,title,elements})=>({id,title,elements:elements.map(p=>({...p,alternatives:p.alternatives.filter(a=>a.decision==='Accepted').map(({linkedFrom,...a})=>a)}))}))}
 }
 export function compare(p,prior){
  const existing=prior.filter(e=>key(e.text)===key(p.text))
@@ -158,7 +160,7 @@ export function compare(p,prior){
  const known=new Map()
  for(const a of same.flatMap(e=>e.alternatives)){
   const old=known.get(key(a.term))
-  if(old&&JSON.stringify(old)!==JSON.stringify(a))return ['Conflict']
+  if(old&&['relationship','direction','proximity','context','contextDependent','decision'].some(k=>old[k]!==a[k]))return ['Conflict']
   known.set(key(a.term),a)
  }
  const merged=[...known.values()]

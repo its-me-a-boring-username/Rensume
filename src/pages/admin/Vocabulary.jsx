@@ -1,7 +1,8 @@
 import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
-import {parseBatch,cleanPattern,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {parseBatch,cleanPattern,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {pairIndex,prefill,applyPair} from '../../lib/vocabularyPairs'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -45,10 +46,11 @@ export default function Vocabulary({session}){
  return <main className="vc">{store?<Workspace store={store} sync={sync}/>:<p role="status">{error||'Opening vocabulary…'}</p>}</main>
 }
 function Workspace({store,sync}){
- const [batches,setBatches]=useState(store.batches),[bid,setBid]=useState(store.batches[0]?.batchId)
+ const [batches,setBatches]=useState(()=>prefill(store.batches)),[bid,setBid]=useState(store.batches[0]?.batchId)
  const [tab,setTab]=useState(0),[id,setId]=useState(''),[filter,setFilter]=useState('All'),[q,setQ]=useState('')
  const [message,setMessage]=useState('')
  const [removing,setRemoving]=useState('')
+ const [undo,setUndo]=useState(null)
  const file=useRef()
  const batch=batches.find(b=>b.batchId===bid)
  const list=batch?.titles||[]
@@ -56,22 +58,34 @@ function Workspace({store,sync}){
  const index=list.indexOf(item)
  const cleaned=item&&cleanPattern(item.elements)
  const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
- function save(b){
-  store.save(b)
-  setBatches(bs=>[b,...bs.filter(x=>x.batchId!==b.batchId)])
+ const lookup=batch&&pairIndex(batches,batch)
+ function persist(next){
+  for(const b of next)if(!batches.includes(b))store.save(b)
+  setBatches(next)
+ }
+ function save(b,fill=false){
+  setUndo(null)
+  const next=[b,...batches.filter(x=>x.batchId!==b.batchId)]
+  persist(fill?prefill(next):next)
+ }
+ function syncPair(t,p,a,delta){
+  const {updated,count,skipped}=applyPair(batches,batch,t,p,a,delta)
+  setUndo(batches)
+  persist(updated)
+  setMessage(`Updated ${count} occurrence${count===1?'':'s'} of ${p.text} ↔ ${a.term}.${skipped?' Skipped '+skipped+' incompatible occurrences.':''}`)
  }
  function open(b,t){
   setBid(b.batchId);setId(t?.id||'');setTab(1);setQ('');setFilter('All');setMessage('')
  }
  function add(raw){
   const b=parseBatch(raw)
-  if(batches.some(x=>x.batchId===b.batchId))throw Error('That batch ID already exists. Use a new batchId to import a separate copy.')
-  save(b);open(b)
+  if(batches.some(x=>x.batchId===b.batchId))throw Error('That batch ID already exists. Open the saved batch to use its approvals, or use a new batchId for a separate copy.')
+  save(b,true);open(b)
  }
  async function remove(b){
   const approvedCount=b.titles.filter(t=>t.status==='Approved').length
   if(!window.confirm(`Remove “${b.name}” (${b.batchId})?\n\nThis removes the batch and all review edits, including ${approvedCount} approved titles, from this browser and synced storage. Export a review first if you want a backup. Downloaded files are unaffected.`))return
-  setRemoving(b.batchId)
+  setUndo(null);setRemoving(b.batchId)
   setMessage('')
   try{
    await store.remove(b.batchId)
@@ -93,7 +107,7 @@ function Workspace({store,sync}){
  }
  function update(t,change){
   const next={...t,...change,status:change.status||'Modified'}
-  save({...batch,titles:list.map(x=>x===t?next:x)})
+  save({...batch,titles:list.map(x=>x===t?next:x)},change.status==='Approved')
   setId(t.id);setMessage('')
  }
  function patch(t,i,delta){
@@ -125,11 +139,12 @@ function Workspace({store,sync}){
   </header>
   <nav>{tabs.map((name,i)=>{const Icon=icons[i];return <button key={name} aria-pressed={tab===i} disabled={!!removing||!!i&&!batch} onClick={()=>{setTab(i);setMessage('');setFilter('All');setQ('')}}><Icon/>{name}</button>})}</nav>
   {message&&<div className="vc-alert" role="alert">{message}</div>}
+  {undo&&<button className="vc-undo" onClick={()=>{persist(undo);setUndo(null);setMessage('Last pair update undone.')}}><RotateCcw/>Undo pair update</button>}
   {tab===0&&<>
    {!exists&&<section className="vc-welcome"><BookOpen/><h2>Start with {sample.titles.length} sample titles</h2>
    <p>Try splitting expressions, correcting labels and reviewing alternative terms. Sample decisions stay separate from real batches.</p>
    <button className="vc-primary" disabled={!!removing} onClick={()=>add(sample)}>Try sample batch <ChevronRight/></button></section>}
-   <div className="vc-row"><h2>Research batches ({batches.length})</h2><small>Import suggestions or a saved review as JSON. Up to 200 titles per batch.</small></div>
+   <div className="vc-row"><h2>Research batches ({batches.length})</h2><small>Import suggestions, an approved batch or a saved review as JSON. Up to 200 titles per batch.</small></div>
    {batches.map(b=><section key={b.batchId} className="vc-row"><div><h3>{b.name}</h3><small>{b.batchId} · {sync[b.batchId]}</small></div>
     {progress(b)}<div className="vc-actions">
      <button onClick={()=>download(b)}>Export review</button>
@@ -175,13 +190,14 @@ function Workspace({store,sync}){
       {i+1<item.elements.length&&<button onClick={()=>change(0)}>Merge right</button>}</div></div>
     })}</div>
     <h3>Alternative terms</h3>
-    {item.elements.map((p,i)=><Editor key={item.id+i} p={p} prior={prior} patch={d=>patch(item,i,d)}/>)}
+    <small>Edits to two-way labels and decisions apply across saved batches, including approved titles. Notes stay local. Choose One-way to edit this occurrence separately.</small>
+    {item.elements.map((p,i)=><Editor key={item.id+i} p={p} lookup={lookup} syncPair={(a,d)=>syncPair(item,p,a,d)} prior={prior} patch={d=>patch(item,i,d)}/>)}
     <label>Review notes<textarea maxLength={1000} value={item.notes} onChange={e=>update(item,{notes:e.target.value})}/></label>
     <footer><small>Approval accepts all pending alternatives. Rejections stay in the full review.</small>
     <div className="vc-actions"><button onClick={()=>decide('Flagged')}><Flag/>Flag</button><button onClick={()=>decide('Rejected')}>Reject title</button>
     <button className="vc-primary" onClick={()=>decide('Approved')}><Check/>Approve & next</button></div></footer>
    </article>:visible.map(t=><section key={t.id}><div className="vc-row"><h3>{t.title}</h3><button onClick={()=>open(batch,t)}>{t.status} · Review title <ChevronRight/></button></div>
-    {t.elements.map((p,i)=><Editor key={i} p={p} patch={d=>patch(t,i,d)}/>)}</section>)}
+    {t.elements.map((p,i)=><Editor key={i} p={p} lookup={lookup} syncPair={(a,d)=>syncPair(t,p,a,d)} patch={d=>patch(t,i,d)}/>)}</section>)}
    </div>
   </>}
  </>
@@ -223,7 +239,7 @@ function RelationshipReference({titles,review}){
      <tbody>{shown.map(({t,p,a},i)=><tr key={i}>
       <td><button onClick={e=>{e.currentTarget.closest('details').open=false;review(t)}}>{t.id} · {t.title}</button></td>
       <td>{p.text}<small>{p.type}</small>{p.context&&<small>{p.context}</small>}</td>
-      <td>{a.term}</td><td>{a.relationship||'Needs review'}</td><td>{a.proximity}</td><td>{a.direction}</td>
+      <td>{a.term}{a.linkedFrom&&<small className="vc-origin">Linked · {a.linkedFrom}</small>}</td><td>{a.relationship||'Needs review'}</td><td>{a.proximity}</td><td>{a.direction}</td>
       <td>{p.type===molecular&&<strong>Context dependent</strong>}{a.context||'—'}</td><td>{a.decision}</td>
      </tr>)}</tbody>
     </table></div>:<p>No relationships to display.</p>}
@@ -232,17 +248,32 @@ function RelationshipReference({titles,review}){
  </div>
 }
 
-function Editor({p,prior,patch}){
+function Editor({p,prior,patch,lookup,syncPair}){
  const [label,known]=prior?compare(p,prior):[]
  function edit(i,delta){
-  patch({alternatives:p.alternatives.map((a,j)=>i===j?{...a,decision:'Pending',...delta}:a)})
+  const a=p.alternatives[i]
+  const next={...a,...delta}
+  if(next.direction==='Both'&&key(next.term)&&key(next.term)!==key(p.text)&&next.relationship&&
+     ['relationship','proximity','direction','decision'].some(k=>k in delta)){
+   return syncPair(a,delta)
+  }
+  patch({alternatives:p.alternatives.map((old,j)=>i===j?{...next,decision:delta.decision||'Pending',
+   linkedFrom:'term' in delta||'direction' in delta?undefined:old.linkedFrom}:old)})
  }
  return <div className="vc-editor">
-  <div className="vc-row"><div><strong>{p.text}</strong> <small>{p.type} {label&&'· '+label}</small></div>
-  <div className="vc-actions">{known&&<button onClick={()=>patch({alternatives:known})}>Use prior decisions</button>}
+  <div className="vc-row"><div><strong>{p.text}</strong> <small>{p.type} {label&&label!=='Conflict'&&'· '+label}</small></div>
+  <div className="vc-actions">{known&&<button onClick={()=>patch({alternatives:structuredClone(known)})}>Use prior decisions</button>}
   <button onClick={()=>patch({alternatives:[...p.alternatives,alt()]})}><Plus/>Add alternative</button></div></div>
   <input aria-label={'Meaning of '+p.text} maxLength={250} value={p.context} placeholder="Optional meaning or contextual exception" onChange={e=>patch({context:e.target.value})}/>
-  {p.alternatives.map((a,i)=><div className="vc-alt" key={i}>
+  {p.alternatives.map((a,i)=>{
+   const group=lookup(p,a)
+   const conflict=group?.choices.size>1
+   return <div className={'vc-alt'+(conflict?' vc-conflict':a.linkedFrom?' vc-linked':'')} key={i}>
+   {(group?.count>1||a.linkedFrom)&&<div className="vc-link-info">
+    <strong>{conflict?'Prior decisions differ':a.linkedFrom?'Linked · '+a.linkedFrom:'Two-way pair'} · {group?.count||1} occurrences</strong>
+    {group?.count>1&&<button onClick={()=>syncPair(a,a.decision==='Pending'?{}:{decision:a.decision})}>Apply to all</button>}
+    {conflict&&<small>{[...group.choices.values()].map(({a:x,from})=>from+' · '+x.relationship+' · '+x.proximity+(x.decision==='Rejected'?' · Rejected':'')).join('  /  ')}</small>}
+   </div>}
    <label>Alternative<input maxLength={250} value={a.term} onChange={e=>edit(i,{term:e.target.value})}/></label>
    {Object.entries({relationship:relationsFor(p),proximity:distances,direction:directions}).map(([name,list])=>
     <label key={name}>{name}<Select label={name} list={list} value={a[name]} onChange={v=>edit(i,{[name]:v})}/></label>)}
@@ -252,6 +283,6 @@ function Editor({p,prior,patch}){
    <details open={!!a.context||!!a.contextDependent}><summary>Usage context · {a.decision}{p.type===molecular?' · Context dependent':a.contextDependent?' · Previously flagged':''}</summary>
     <input maxLength={250} aria-label={`Usage context for ${p.text} and ${a.term}`} placeholder="Optional conditions or exclusions" value={a.context} onChange={e=>edit(i,{context:e.target.value})}/>
    </details>
-  </div>)}
+  </div>})}
  </div>
 }
