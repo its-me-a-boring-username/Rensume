@@ -6,12 +6,16 @@ export function originLabel(plan, origin) {
   return name(origin.role) + (origin.levelRole===origin.role ? '' : ' + '+name(origin.levelRole))
 }
 
+export function sameSnapshot(snapshot,page) {
+  return page.version===snapshot.version && (page.version || page.generated===snapshot.generated) &&
+    page.total===snapshot.total && page.unavailable.join()===snapshot.unavailable.join()
+}
+
 export async function remainingPages(snapshot, fetchPage) {
   const extra = []
   for (let offset=snapshot.loaded; offset<snapshot.total;) {
     const page = await fetchPage(offset)
-    if (page.generated!==snapshot.generated || page.total!==snapshot.total ||
-        page.unavailable.join()!==snapshot.unavailable.join() ||
+    if (!sameSnapshot(snapshot,page) ||
         !page.rows.length || offset+page.rows.length>snapshot.total) {
       throw Error('The available job data changed or a page was missing. Run the search again before exporting.')
     }
@@ -70,6 +74,8 @@ export function exportText({input, plan, jobs, snapshot, status, hours, terminol
   const lines = [jobs.length+' combined jobs. Result numbers can appear under multiple titles.',
     line('Stapply snapshot',snapshot.generated)]
   if (downloadId) lines.push(line('Download ID',downloadId))
+  if (snapshot.updating) lines.push(line('Stapply update','One or more board files are newer than the snapshot index.'))
+  if (snapshot.version) lines.push(line('Stapply file versions',snapshot.version))
   if (hours!==undefined) lines.push(line('Stapply posting window',hours===0?'All time':hours/24+(hours===24?' day':' days')))
   if (snapshot.unavailable.length) lines.push(line('Unavailable sources',snapshot.unavailable.join(', ')))
   if (status) lines.push(line('Feed status',status))

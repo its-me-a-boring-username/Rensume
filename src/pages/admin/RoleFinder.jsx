@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { terms } from '../../lib/roleFinder'
 import { types, selectTitles } from '../../lib/titlePlan.js'
-import { createDownload, exportText, originLabel, remainingPages, terminologyText } from '../../lib/roleExport.js'
+import { createDownload, exportText, originLabel, remainingPages, sameSnapshot, terminologyText } from '../../lib/roleExport.js'
 import { categories } from '../../lib/terminology.js'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
@@ -334,8 +334,7 @@ function Workspace({token}) {
     setBusy(more?'Loading more postings…':'Searching Ashby and Rippling…')
     const offset = more ? snapshot.loaded : 0
     const data = await fetchPage(offset)
-    if (more && (data.generated !== snapshot.generated ||
-        data.unavailable.join() !== snapshot.unavailable.join())) {
+    if (more && !sameSnapshot(snapshot,data)) {
       clearSearch()
       throw Error('The available job data changed. Run the search again.')
     }
@@ -359,7 +358,7 @@ function Workspace({token}) {
     } else setLimit(n=>n+25)
     setRows(old=>[...old.filter(row=>more || row.source==='manual'),...found])
     if (!more) setFiltersOpen(false)
-    setSnapshot({generated:data.generated, unavailable:data.unavailable, total:data.total, loaded:offset+data.rows.length})
+    setSnapshot({generated:data.generated, version:data.version, updating:data.updating, unavailable:data.unavailable, total:data.total, loaded:offset+data.rows.length})
   }
   function manual(e) {
     e.preventDefault()
@@ -459,7 +458,8 @@ function Workspace({token}) {
                     {card.terminology && ' Terms and suggested equivalents are included. Excerpts stay in this tab.'}</p>
                 </details>
                 {snapshot.unavailable.length>0 && <p role="alert">Partial results. Unavailable sources include {snapshot.unavailable.join(', ')}.</p>}
-                {Date.now()-Date.parse(snapshot.generated)>86400000 && <p role="alert">This snapshot is over 24 hours old. Newer postings may be missing.</p>}
+                {snapshot.updating ? <p role="status">Stapply is updating. The results include files newer than the snapshot time shown.</p>
+                  : Date.now()-Date.parse(snapshot.generated)>86400000 && <p role="alert">This snapshot is over 24 hours old. Newer postings may be missing.</p>}
               </>}
               {status && <p>{status}</p>}
             </div>

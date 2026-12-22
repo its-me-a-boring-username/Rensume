@@ -1,7 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handler } from './api/role-finder.js'
-import { filterJobs } from './src/lib/stapply.js'
+import { boardFile, filterJobs } from './src/lib/stapply.js'
+
+test('daily rollover uses the published file size and verifies every range',async t=>{
+  const info={parquet:'https://storage.stapply.ai/jobs/v1/ashby/jobs.parquet',parquet_size_bytes:140}
+  const published=Date.parse('2026-12-21T15:25:36Z')
+  let etag='"new"',body='data'
+  t.mock.method(globalThis,'fetch',async (url,{headers})=>{
+    assert.equal(url,info.parquet)
+    const probe=headers.Range==='bytes=0-3'
+    if(!probe)assert.equal(headers.Range,'bytes=96-99')
+    return new Response(probe?'PAR1':body,{status:206,headers:{
+      'content-range':probe?'bytes 0-3/100':'bytes 96-99/100',etag,
+      'last-modified':'Tue, 22 Dec 2026 14:54:36 GMT'
+    }})
+  })
+  const {file,updating}=await boardFile('ashby',info,published)
+  assert.equal(updating,true)
+  assert.equal(file.byteLength,100)
+  assert.equal((await file.slice(96)).byteLength,4)
+  body='bad'
+  await assert.rejects(file.slice(96),/Incomplete/)
+  body='data'
+  etag='"changed"'
+  await assert.rejects(file.slice(96),/Snapshot changed/)
+  const later=published+86400000
+  await assert.rejects(boardFile('ashby',info,later),/Unexpected board size/)
+  assert.equal((await boardFile('ashby',{...info,parquet_size_bytes:100},later)).updating,false)
+})
 
 test('Stapply matches a whole title word, filters dates and deadlines, then sorts newest first',()=>{
   const now = Date.parse('2026-12-16T12:00:00Z')

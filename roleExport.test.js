@@ -75,6 +75,12 @@ test('individual selections affect both discovery and export while preserving ot
 
 test('loads only remaining pages and rejects changed or incomplete snapshots',async()=>{
   assert.deepEqual(await remainingPages(snapshot,async offset=>({...snapshot,rows:[offset]})),[1,2])
-  for (const change of [{generated:'different'},{total:2},{unavailable:['rippling']},{rows:[]}])
+  for (const change of [{generated:'different'},{version:'changed'},{total:2},{unavailable:['rippling']},{rows:[]}])
     await assert.rejects(remainingPages(snapshot,async()=>({...snapshot,rows:[1],...change})),/Run the search again/)
+})
+
+test('exports track board versions even when the daily index lags',async()=>{
+  const first={...snapshot,version:'v1'}
+  await assert.rejects(remainingPages(first,async()=>({...first,version:'v2',rows:[1,2]})),/Run the search again/)
+  assert.deepEqual(await remainingPages(first,async()=>({...first,generated:'new index',rows:[1,2]})),[1,2])
 })
