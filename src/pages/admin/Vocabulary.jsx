@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
-import {parseBatch,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {parseBatch,cleanPattern,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -54,6 +54,8 @@ function Workspace({store,sync}){
  const list=batch?.titles||[]
  const item=list.find(t=>t.id===id)||list.find(t=>!finished(t))||list[0]
  const index=list.indexOf(item)
+ const cleaned=item&&cleanPattern(item.elements)
+ const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
  function save(b){
   store.save(b)
   setBatches(bs=>[b,...bs.filter(x=>x.batchId!==b.batchId)])
@@ -151,8 +153,10 @@ function Workspace({store,sync}){
     <h2>{item.title}</h2>
     {item.postings!=null&&<small>{item.postings} postings · {item.employers??'Unknown'} employers</small>}
     {item.reason&&<p>{item.reason}</p>}
-    <div className="vc-row"><h3>Title pattern</h3><button onClick={()=>{if(confirm('Restore the original elements and suggestions?'))update(item,{elements:structuredClone(item.original),status:'Pending'})}}><RotateCcw/>Reset</button></div>
-    <small>Merge neighboring elements or split an expression. Check the new labels and replace affected alternatives.</small>
+    <div className="vc-row"><h3>Title pattern</h3><div className="vc-actions">
+     {canClean&&<button onClick={()=>{if(confirm('Clean separators in this reviewed title? Split terms lose shared suggestions and the title will need review again.'))update(item,{elements:cleaned})}}>Clean separators</button>}
+     <button onClick={()=>{if(confirm('Restore the original suggestions and clean structural separators?'))update(item,{elements:cleanPattern(structuredClone(item.original)),status:'Pending'})}}><RotateCcw/>Reset</button></div></div>
+    <small>Connectors and separators stay in the original title. Check labels and alternatives after splitting or merging.</small>
     <div className="vc-pattern">{item.elements.map((p,i)=>{
      const change=cut=>update(item,{elements:reshape(item.elements,i,cut)})
      return <div className="vc-part" key={i}><small>{p.structure}</small><strong>{p.text}</strong>

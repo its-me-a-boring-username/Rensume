@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parseBatch,atomic,molecular,alternateTitle,typesFor,relationsFor,retype,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
+import {parseBatch,vocabularyUnits,atomic,molecular,alternateTitle,typesFor,relationsFor,retype,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
 import {openReviews} from './src/lib/vocabularyStore.js'
 const sample=JSON.parse(readFileSync('src/lib/vocabulary-sample.json','utf8'))
 test('legacy context flags survive review, reset and approved export and conflict with different prior flags',()=>{
@@ -177,4 +177,55 @@ test('legacy reviews keep decisions and do not guess single-word function types'
  }
  t.elements[0].alternatives[0].decision='Accepted'
  assert.deepEqual(parseBatch(b),b)
+})
+
+function suggestion(title,parts){
+ return {schemaVersion:1,batchId:'separators',name:'Examples',titles:[{id:'1',title,elements:parts.map(([text,type,...terms])=>({
+  text,type,structure:text.includes(' ')?'Expression':'Component',
+  alternatives:terms.map(term=>({term,relationship:'Lexical equivalent',proximity:'Exact',direction:'Both'}))
+ }))}]}
+}
+test('clean structural connectors from lookup units and alternatives without changing the source',()=>{
+ for(const [fn,area] of [['Director','Customer Success'],['Head','Customer Support'],['VP','Sales']]){
+  const title=fn+' of '+area
+  const raw=suggestion(title,[[fn,molecular],['of '+area,'Organizational area','of Client Service']])
+  const b=parseBatch(raw),t=b.titles[0]
+  assert.deepEqual(t.elements.map(p=>p.text),[fn,area])
+  assert.equal(t.elements[1].structure,area==='Sales'?'Component':'Expression')
+  assert.equal(t.elements[1].alternatives[0].term,'Client Service')
+  assert.equal(t.original[1].text,'of '+area)
+  assert.equal(t.title,title)
+  assert.deepEqual(parseBatch(b),b)
+  t.elements[1].text='Unrelated'
+  assert.throws(()=>parseBatch(b))
+ }
+})
+test('split adjacent and standalone symbols, assign only aligned lexical expansions',()=>{
+ const raw=suggestion('AI/ML Engineer',[['AI/ML','Specialization','AI & ML','Artificial Intelligence and Machine Learning','Machine Learning'],['Engineer',molecular]])
+ const b=parseBatch(raw),t=b.titles[0]
+ assert.deepEqual(t.elements.map(p=>p.text),['AI','ML','Engineer'])
+ assert.deepEqual(t.elements.map(p=>p.alternatives.map(a=>a.term)),[['Artificial Intelligence'],['Machine Learning'],[]])
+ assert.equal(t.original[0].alternatives.length,3)
+ assert.deepEqual(parseBatch(b),b)
+ for(const e of t.elements)for(const a of e.alternatives)a.decision='Accepted'
+ t.status='Approved'
+ assert.deepEqual(parseBatch(approved(b)).titles[0].elements.map(p=>p.text),['AI','ML','Engineer'])
+ assert.deepEqual(vocabularyUnits('AI+ML'),['AI','ML'])
+ assert.deepEqual(vocabularyUnits('the Director, AI/ML – Strategy & Operations | I / II'),['Director','AI','ML','Strategy','Operations','I','II'])
+})
+test('keep protected phrases and technical symbols intact',()=>{
+ for(const name of ['Trust and Safety','Trust & Safety','Voice Of The Customer','C++','C#','.NET','R&D','CI/CD','On-Call','In-House','Full-Stack','T&S']){
+  assert.deepEqual(vocabularyUnits('of '+name),[name])
+ }
+ const b=parseBatch(suggestion('Trust and Safety Analyst',[['Trust','Specialization'],['and','Specialization'],['Safety','Specialization'],['Analyst',molecular]]))
+ assert.deepEqual(b.titles[0].elements.map(p=>p.text),['Trust and Safety','Analyst'])
+})
+test('do not overwrite existing human review when reopening older batches',()=>{
+ const b=parseBatch(suggestion('Head of Product',[['Head',molecular],['of Product','Organizational area']]))
+ const t=b.titles[0]
+ t.elements=structuredClone(t.original)
+ for(const status of ['Approved','Modified','Flagged','Rejected']){
+  t.status=status
+  assert.deepEqual(parseBatch(b),b)
+ }
 })
