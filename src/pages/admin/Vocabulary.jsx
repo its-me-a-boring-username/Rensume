@@ -2,7 +2,7 @@ import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
 import {parseBatch,cleanPattern,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
-import {pairIndex,prefill,applyPair,oneWayWarnings} from '../../lib/vocabularyPairs'
+import {pairIndex,prefill,applyPair,pairConflicts} from '../../lib/vocabularyPairs'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -59,7 +59,7 @@ function Workspace({store,sync}){
  const cleaned=item&&cleanPattern(item.elements)
  const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
  const lookup=batch&&pairIndex(batches,batch)
- const warnings=batch&&oneWayWarnings(batches,batch)
+ const warnings=batch&&pairConflicts(batches,batch)
  function persist(next){
   for(const b of next)if(!batches.includes(b))store.save(b)
   setBatches(next)
@@ -161,7 +161,7 @@ function Workspace({store,sync}){
    <div className={tab===1?'vc-layout':''}>
    <aside><div className="vc-tools"><input placeholder="Find a title…" aria-label="Find title" value={q} onChange={e=>setQ(e.target.value)}/><Select label="Status" list={['All',...statuses]} value={filter} onChange={setFilter}/></div>
    {!visible.length&&<p>No titles match.</p>}
-   {tab===1&&<div className="vc-queue">{visible.map(t=><button key={t.id} aria-pressed={t===item} onClick={()=>move(t)}><small>{t.id} · {t.status}</small>{t.title}</button>)}</div>}</aside>
+   {tab===1&&<div className="vc-queue">{visible.map(t=><button key={t.id} aria-pressed={t===item} onClick={()=>move(t)}><small>{t.id} · {t.status}{t.elements.some(p=>p.alternatives.some(a=>warnings(p,a).length))&&<strong className="vc-flag"> · Conflict</strong>}</small>{t.title}</button>)}</div>}</aside>
    {tab===1?<article>
     <div className="vc-row"><small>TITLE {index+1} OF {list.length}　 /　 {item.status}</small>
     <div className="vc-actions"><button disabled={!index} aria-label="Previous" onClick={()=>move(list[index-1])}><ChevronLeft/></button>
@@ -227,7 +227,7 @@ function RelationshipReference({titles,review}){
     <tbody>{relations.map(name=><tr key={name}><th scope="row">{name}</th>{guide[name].map(text=><td key={text}>{text}</td>)}</tr>)}</tbody>
    </table></div>
    <p><strong>Proximity</strong> describes the change in meaning. Exact preserves meaning, Very close has minimal differences, Close has substantial overlap, Moderate needs more evidence and Distant has limited overlap.</p>
-   <p><strong>Direction</strong> tells you which way the link works. One-way goes from the source to the alternative. Both allows the reverse under the same conditions.</p>
+   <p><strong>Direction</strong> tells you which way the link works. One-way goes from the source to the alternative. Both allows the reverse under the same conditions. Both records are highlighted if their directions differ or two Both entries disagree on relationship or proximity. Two One-way entries can differ freely.</p>
    <p><strong>Atomic functions</strong> identify an occupation on their own, such as Recruiter. All expressions stay intact. Both can have alternate titles. Seniority can carry over freely. Check specializations and organizational areas for compatibility.</p>
    <p><strong>Molecular functions</strong> depend on context. Data qualifies Analyst and Executive qualifies Assistant. Neither function can take an alternate title. Use the notes to record restrictions, such as financial auditing versus quality assurance.</p>
   </details>
@@ -269,16 +269,17 @@ function Editor({p,prior,patch,lookup,warnings,syncPair}){
   {p.alternatives.map((a,i)=>{
    const differences=warnings(p,a)
    const group=lookup(p,a)
-   const conflict=group?.choices.size>1
+   const conflict=differences.length>0
+   const mixed=differences.some(({a:other})=>other.direction!==a.direction)
    return <div className={'vc-alt'+(conflict?' vc-conflict':a.linkedFrom?' vc-linked':'')} key={i}>
    {(group?.count>1||a.linkedFrom)&&<div className="vc-link-info">
-    <strong>{conflict?'Prior decisions differ':a.linkedFrom?'Linked · '+a.linkedFrom:'Two-way pair'} · {group?.count||1} occurrences</strong>
-    {group?.count>1&&<button onClick={()=>syncPair(a,a.decision==='Pending'?{}:{decision:a.decision})}>Apply to all</button>}
-    {conflict&&<small>{[...group.choices.values()].map(({a:x,from})=>from+' · '+x.relationship+' · '+x.proximity+(x.decision==='Rejected'?' · Rejected':'')).join('  /  ')}</small>}
+    <strong>{a.linkedFrom?'Linked · '+a.linkedFrom:'Two-way pair'} · {group?.count||1} occurrences</strong>
+    {group?.count>1&&<button onClick={()=>syncPair(a,a.decision==='Pending'?{}:{decision:a.decision})}>Apply to all two-way entries</button>}
    </div>}
-   {differences.length>0&&<div className="vc-advisory" role="note">
-    <strong>One-way difference</strong> · No action required. You can approve this title as shown.
-    {differences.map(({a:other,source,from},j)=><small key={j}>{from} · {source} {other.direction==='Both'?'↔':'→'} {other.term} · {other.relationship} · {other.proximity} · {other.decision}</small>)}
+   {conflict&&<div className="vc-advisory" role="note">
+    <strong>{mixed?'Direction conflict':'Two-way labels differ'}</strong>
+    {mixed&&<small>Check Direction on each record. One-way entries stay independent.</small>}
+    {differences.map(({a:other,source,from},j)=><small key={j}>{from} · {source} {other.direction==='Both'?'↔':'→'} {other.term} · {other.direction} · {other.relationship} · {other.proximity}</small>)}
    </div>}
    <label>Alternative<input maxLength={250} value={a.term} onChange={e=>edit(i,{term:e.target.value})}/></label>
    {Object.entries({relationship:relationsFor(p),proximity:distances,direction:directions}).map(([name,list])=>

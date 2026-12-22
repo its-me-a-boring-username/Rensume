@@ -80,3 +80,5 @@
 
 .vc-advisory{grid-column:1/-1;padding:8px 12px;border-radius:7px;background:#fff6e5;color:#79480b;font-size:13px}
 .vc-advisory small{display:block;margin-top:3px}
+.vc .vc-queue .vc-flag{color:#85500b;font-weight:650}
+.vc .vc-advisory{max-height:155px;overflow:auto}

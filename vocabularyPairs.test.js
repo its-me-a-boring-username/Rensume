@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseBatch,approved,part,alt,atomic,molecular} from './src/lib/vocabulary.js'
-import {oneWayWarnings,applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
+import {pairConflicts,applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
 
 function make(id,from,to,type=molecular,direction='Both'){
  const p=part(from,type)
@@ -64,7 +64,7 @@ test('never force an alternate title onto a molecular counterpart',()=>{
  assert.equal(apply(all,{relationship:'Adjacent'}).count,2)
 })
 
-test('one-way differences are advisory and do not block distinct approvals',()=>{
+test('one-way differences are unflagged and allow distinct approvals',()=>{
  const a=make('older','Analyst','Specialist',molecular,'One-way')
  const b=make('newer','Analyst','Specialist',molecular,'One-way')
  const reverse=make('reverse','Specialist','Analyst',molecular,'One-way')
@@ -74,8 +74,8 @@ test('one-way differences are advisory and do not block distinct approvals',()=>
  }
  first(a).proximity='Distant'
  const all=[a,b,reverse]
- const check=oneWayWarnings(all,b)
- assert.equal(check(b.titles[0].elements[0],first(b)).length,1)
+ const check=pairConflicts(all,b)
+ assert.equal(check(b.titles[0].elements[0],first(b)).length,0)
  assert.equal(check(reverse.titles[0].elements[0],first(reverse)).length,0)
  assert.equal(prefill(all),all)
  assert.deepEqual(all.map(x=>first(approved(parseBatch(x))).proximity),['Distant','Close','Close'])
@@ -86,10 +86,46 @@ test('direction mismatch is visible without linking the one-way row',()=>{
  a.titles[0].elements[0].alternatives.forEach(x=>x.decision='Accepted')
  const b=make('new','Specialist','Analyst')
  const all=[b,a]
- const warn=oneWayWarnings(all,b)
+ const warn=pairConflicts(all,b)
  assert.equal(warn(b.titles[0].elements[0],first(b)).length,1)
  assert.equal(apply(all,{proximity:'Moderate'}).updated[1],a)
  const sample=make('sample-01','Analyst','Specialist',molecular,'One-way')
  first(sample).proximity='Distant'
- assert.equal(oneWayWarnings([...all,sample],sample)(sample.titles[0].elements[0],first(sample)).length,0)
+ assert.equal(pairConflicts([...all,sample],sample)(sample.titles[0].elements[0],first(sample)).length,0)
+})
+
+test('T004 and T009 flag each other according to the direction and label matrix',()=>{
+ for(const left of ['One-way','Both'])for(const right of ['One-way','Both']){
+  for(const differentRelation of [false,true])for(const differentProximity of [false,true]){
+   const a=make('T004','Accountant','Controller',atomic,left)
+   const b=make('T009','Controller','Accountant',atomic,right)
+   const t=a.titles[0],u=b.titles[0]
+   t.status='Approved'
+   t.elements[0].alternatives.forEach(x=>x.decision='Accepted')
+   if(differentRelation)first(b).relationship='Hierarchical'
+   if(differentProximity)first(b).proximity='Distant'
+   const expected=left!==right||(left==='Both'&&(differentRelation||differentProximity))
+   a.titles.push(u)
+   const warnings=pairConflicts([a],a)
+   for(const [current,other] of [[t,u],[u,t]]){
+    const p=current.elements[0]
+    const found=warnings(p,p.alternatives[0])
+    assert.deepEqual(found.map(x=>x.from),expected?['T004 / '+other.id]:[])
+   }
+  }
+ }
+})
+test('flags clear on both pending records when the directions agree',()=>{
+ const a=make('T004','Accountant','Controller',atomic,'One-way')
+ const b=make('T009','Controller','Accountant',atomic,'Both')
+ const all=[a,b]
+ const counts=()=>all.map(batch=>pairConflicts(all,batch)(batch.titles[0].elements[0],first(batch)).length)
+ assert.deepEqual(counts(),[1,1])
+ first(b).direction='One-way'
+ first(b).proximity='Distant'
+ assert.deepEqual(counts(),[0,0])
+ first(a).direction=first(b).direction='Both'
+ first(a).proximity=first(b).proximity
+ first(a).decision='Rejected'
+ assert.deepEqual(counts(),[0,0])
 })

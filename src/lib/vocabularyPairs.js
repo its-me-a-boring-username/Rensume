@@ -87,37 +87,22 @@ export function applyPair(batches,batch,title,p,a,delta){
  return {updated,count:changes.size,skipped}
 }
 
-// Advisory only. Keep this index separate from propagation and approval.
-export function oneWayWarnings(batches,batch){
- const history=new Map()
- const directed=(x,y)=>JSON.stringify([key(x),key(y)])
- function remember(x,y,entry){
-  const k=directed(x,y)
-  if(!history.has(k))history.set(k,[])
-  history.get(k).push(entry)
- }
+// Advisory only. Compare the unordered pair across the whole review, even
+// before either title is approved. Review decisions and notes are independent.
+export function pairConflicts(batches,batch){
+ const groups=new Map()
  for(const b of inScope(batches,batch))for(const t of b.titles){
-  if(t.status!=='Approved')continue
   for(const p of t.elements)for(const a of p.alternatives){
-   if(!a.relationship||!key(a.term))continue
-   const entry={a,from:b.batchId+' / '+t.id,source:p.text}
-   remember(p.text,a.term,entry)
-   if(a.direction==='Both')remember(a.term,p.text,entry)
+   if(!a.relationship||!key(a.term)||key(p.text)===key(a.term))continue
+   const k=pair(p,a)
+   if(!groups.has(k))groups.set(k,[])
+   groups.get(k).push({a,from:b.batchId+' / '+t.id,source:p.text})
   }
  }
  return (p,a)=>{
   if(!a.relationship||!key(a.term))return []
-  const matches=history.get(directed(p.text,a.term))||[]
-  const candidates=a.direction==='Both'?matches.concat(history.get(directed(a.term,p.text))||[]):matches
-  const differences=new Map()
-  for(const entry of candidates){
-   const other=entry.a
-   if(other===a||a.direction==='Both'&&other.direction==='Both')continue
-   if(a.direction===other.direction&&a.relationship===other.relationship&&a.proximity===other.proximity&&
-      (a.decision==='Rejected')===(other.decision==='Rejected'))continue
-   const signature=JSON.stringify([key(entry.source),other.direction,other.relationship,other.proximity,other.decision])
-   if(!differences.has(signature))differences.set(signature,entry)
-  }
-  return [...differences.values()]
+  return (groups.get(pair(p,a))||[]).filter(({a:other})=>
+   a.direction!==other.direction || (a.direction==='Both'&&
+    (a.relationship!==other.relationship||a.proximity!==other.proximity)))
  }
 }
