@@ -2,7 +2,7 @@ import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
 import {parseBatch,cleanPattern,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
-import {pairIndex,prefill,applyPair} from '../../lib/vocabularyPairs'
+import {pairIndex,prefill,applyPair,oneWayWarnings} from '../../lib/vocabularyPairs'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
 import './Vocabulary.css'
@@ -59,6 +59,7 @@ function Workspace({store,sync}){
  const cleaned=item&&cleanPattern(item.elements)
  const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
  const lookup=batch&&pairIndex(batches,batch)
+ const warnings=batch&&oneWayWarnings(batches,batch)
  function persist(next){
   for(const b of next)if(!batches.includes(b))store.save(b)
   setBatches(next)
@@ -191,13 +192,13 @@ function Workspace({store,sync}){
     })}</div>
     <h3>Alternative terms</h3>
     <small>Edits to two-way labels and decisions apply across saved batches, including approved titles. Notes stay local. Choose One-way to edit this occurrence separately.</small>
-    {item.elements.map((p,i)=><Editor key={item.id+i} p={p} lookup={lookup} syncPair={(a,d)=>syncPair(item,p,a,d)} prior={prior} patch={d=>patch(item,i,d)}/>)}
+    {item.elements.map((p,i)=><Editor key={item.id+i} p={p} lookup={lookup} warnings={warnings} syncPair={(a,d)=>syncPair(item,p,a,d)} prior={prior} patch={d=>patch(item,i,d)}/>)}
     <label>Review notes<textarea maxLength={1000} value={item.notes} onChange={e=>update(item,{notes:e.target.value})}/></label>
     <footer><small>Approval accepts all pending alternatives. Rejections stay in the full review.</small>
     <div className="vc-actions"><button onClick={()=>decide('Flagged')}><Flag/>Flag</button><button onClick={()=>decide('Rejected')}>Reject title</button>
     <button className="vc-primary" onClick={()=>decide('Approved')}><Check/>Approve & next</button></div></footer>
    </article>:visible.map(t=><section key={t.id}><div className="vc-row"><h3>{t.title}</h3><button onClick={()=>open(batch,t)}>{t.status} · Review title <ChevronRight/></button></div>
-    {t.elements.map((p,i)=><Editor key={i} p={p} lookup={lookup} syncPair={(a,d)=>syncPair(t,p,a,d)} patch={d=>patch(t,i,d)}/>)}</section>)}
+    {t.elements.map((p,i)=><Editor key={i} p={p} lookup={lookup} warnings={warnings} syncPair={(a,d)=>syncPair(t,p,a,d)} patch={d=>patch(t,i,d)}/>)}</section>)}
    </div>
   </>}
  </>
@@ -248,7 +249,7 @@ function RelationshipReference({titles,review}){
  </div>
 }
 
-function Editor({p,prior,patch,lookup,syncPair}){
+function Editor({p,prior,patch,lookup,warnings,syncPair}){
  const [label,known]=prior?compare(p,prior):[]
  function edit(i,delta){
   const a=p.alternatives[i]
@@ -266,6 +267,7 @@ function Editor({p,prior,patch,lookup,syncPair}){
   <button onClick={()=>patch({alternatives:[...p.alternatives,alt()]})}><Plus/>Add alternative</button></div></div>
   <input aria-label={'Meaning of '+p.text} maxLength={250} value={p.context} placeholder="Optional meaning or contextual exception" onChange={e=>patch({context:e.target.value})}/>
   {p.alternatives.map((a,i)=>{
+   const differences=warnings(p,a)
    const group=lookup(p,a)
    const conflict=group?.choices.size>1
    return <div className={'vc-alt'+(conflict?' vc-conflict':a.linkedFrom?' vc-linked':'')} key={i}>
@@ -273,6 +275,10 @@ function Editor({p,prior,patch,lookup,syncPair}){
     <strong>{conflict?'Prior decisions differ':a.linkedFrom?'Linked · '+a.linkedFrom:'Two-way pair'} · {group?.count||1} occurrences</strong>
     {group?.count>1&&<button onClick={()=>syncPair(a,a.decision==='Pending'?{}:{decision:a.decision})}>Apply to all</button>}
     {conflict&&<small>{[...group.choices.values()].map(({a:x,from})=>from+' · '+x.relationship+' · '+x.proximity+(x.decision==='Rejected'?' · Rejected':'')).join('  /  ')}</small>}
+   </div>}
+   {differences.length>0&&<div className="vc-advisory" role="note">
+    <strong>One-way difference</strong> · No action required. You can approve this title as shown.
+    {differences.map(({a:other,source,from},j)=><small key={j}>{from} · {source} {other.direction==='Both'?'↔':'→'} {other.term} · {other.relationship} · {other.proximity} · {other.decision}</small>)}
    </div>}
    <label>Alternative<input maxLength={250} value={a.term} onChange={e=>edit(i,{term:e.target.value})}/></label>
    {Object.entries({relationship:relationsFor(p),proximity:distances,direction:directions}).map(([name,list])=>

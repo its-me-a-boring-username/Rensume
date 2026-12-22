@@ -77,3 +77,6 @@
 .vc-conflict strong{color:#85500b}
 .vc .vc-undo{position:fixed;bottom:92px;right:20px;z-index:5;box-shadow:0 3px 16px #34263026;background:var(--accent-dark);color:white}
 .vc .vc-undo:enabled:hover{color:white;background:var(--accent)}
+
+.vc-advisory{grid-column:1/-1;padding:8px 12px;border-radius:7px;background:#fff6e5;color:#79480b;font-size:13px}
+.vc-advisory small{display:block;margin-top:3px}

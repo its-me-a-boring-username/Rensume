@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseBatch,approved,part,alt,atomic,molecular} from './src/lib/vocabulary.js'
-import {applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
+import {oneWayWarnings,applyPair,pairIndex,prefill} from './src/lib/vocabularyPairs.js'
 
 function make(id,from,to,type=molecular,direction='Both'){
  const p=part(from,type)
@@ -62,4 +62,34 @@ test('never force an alternate title onto a molecular counterpart',()=>{
  assert.equal(result.skipped,1)
  assert.equal(result.updated[1],all[1])
  assert.equal(apply(all,{relationship:'Adjacent'}).count,2)
+})
+
+test('one-way differences are advisory and do not block distinct approvals',()=>{
+ const a=make('older','Analyst','Specialist',molecular,'One-way')
+ const b=make('newer','Analyst','Specialist',molecular,'One-way')
+ const reverse=make('reverse','Specialist','Analyst',molecular,'One-way')
+ for(const batch of [a,b,reverse]){
+  batch.titles[0].status='Approved'
+  batch.titles[0].elements[0].alternatives.forEach(x=>x.decision='Accepted')
+ }
+ first(a).proximity='Distant'
+ const all=[a,b,reverse]
+ const check=oneWayWarnings(all,b)
+ assert.equal(check(b.titles[0].elements[0],first(b)).length,1)
+ assert.equal(check(reverse.titles[0].elements[0],first(reverse)).length,0)
+ assert.equal(prefill(all),all)
+ assert.deepEqual(all.map(x=>first(approved(parseBatch(x))).proximity),['Distant','Close','Close'])
+})
+test('direction mismatch is visible without linking the one-way row',()=>{
+ const a=make('old','Analyst','Specialist',molecular,'One-way')
+ a.titles[0].status='Approved'
+ a.titles[0].elements[0].alternatives.forEach(x=>x.decision='Accepted')
+ const b=make('new','Specialist','Analyst')
+ const all=[b,a]
+ const warn=oneWayWarnings(all,b)
+ assert.equal(warn(b.titles[0].elements[0],first(b)).length,1)
+ assert.equal(apply(all,{proximity:'Moderate'}).updated[1],a)
+ const sample=make('sample-01','Analyst','Specialist',molecular,'One-way')
+ first(sample).proximity='Distant'
+ assert.equal(oneWayWarnings([...all,sample],sample)(sample.titles[0].elements[0],first(sample)).length,0)
 })
