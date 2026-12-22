@@ -159,9 +159,19 @@ function Workspace({store,sync}){
     <small>Connectors and separators stay in the original title. Check labels and alternatives after splitting or merging.</small>
     <div className="vc-pattern">{item.elements.map((p,i)=>{
      const change=cut=>update(item,{elements:reshape(item.elements,i,cut)})
+     const pieces=p.text.includes('/')?cleanPattern([p]):[]
+     function splitSlash(){
+      const names=pieces.map(e=>e.text).join(' · ')
+      if(!confirm(`Split ${p.text} into ${names}? Only matching lexical expansions carry over. Shared notes and suggestions on this component will be removed. Other components stay unchanged.`))return
+      const elements=item.elements.slice()
+      elements.splice(i,1,...pieces)
+      update(item,{elements})
+     }
      return <div className="vc-part" key={i}><small>{p.structure}</small><strong>{p.text}</strong>
       <Select label={'Type of '+p.text} value={p.type} list={typesFor(p)} onChange={type=>patch(item,i,retype(p,type))}/>
-      <div className="vc-actions">{words(p.text).length>1&&<select aria-label={'Split '+p.text} value="" onChange={e=>change(+e.target.value)}><option value="" disabled>Split</option>{words(p.text).slice(0,-1).map((w,j)=><option key={j} value={j+1}>After {j+1} · {w}</option>)}</select>}
+      <div className="vc-actions">{pieces.length>1
+       ? <button onClick={splitSlash}>Split at /</button>
+       : words(p.text).length>1&&<select aria-label={'Split '+p.text} value="" onChange={e=>change(+e.target.value)}><option value="" disabled>Split</option>{words(p.text).slice(0,-1).map((w,j)=><option key={j} value={j+1}>After {j+1} · {w}</option>)}</select>}
       {i+1<item.elements.length&&<button onClick={()=>change(0)}>Merge right</button>}</div></div>
     })}</div>
     <h3>Alternative terms</h3>
