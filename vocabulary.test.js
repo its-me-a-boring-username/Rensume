@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parseBatch,vocabularyUnits,atomic,molecular,alternateTitle,typesFor,relationsFor,retype,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
+import {parseBatch,vocabularyUnits,parentheticals,setQualifier,atomic,molecular,alternateTitle,typesFor,relationsFor,retype,reshape,compare,approved,validate} from './src/lib/vocabulary.js'
 import {openReviews} from './src/lib/vocabularyStore.js'
 const sample=JSON.parse(readFileSync('src/lib/vocabulary-sample.json','utf8'))
 test('legacy context flags survive review, reset and approved export and conflict with different prior flags',()=>{
@@ -226,6 +226,57 @@ test('do not overwrite existing human review when reopening older batches',()=>{
  t.elements=structuredClone(t.original)
  for(const status of ['Approved','Modified','Flagged','Rejected']){
   t.status=status
+  assert.deepEqual(parseBatch(b),b)
+ }
+})
+
+test('RN and BCBA are lexical equivalents on intact expressions, without self-links',()=>{
+ for(const [text,term] of [['Registered Nurse','RN'],['Board Certified Behavior Analyst','BCBA']]){
+  const label=text+' ('+term+')'
+  for(const parts of [[[label,atomic,term,text]],[[text,atomic]],[[text,atomic],['('+term+')','Specialization']],[[text,atomic],[term,'Specialization']]]){
+   const b=parseBatch(suggestion(label,parts)),t=b.titles[0]
+   assert.equal(t.title,label)
+   assert.deepEqual(t.elements.map(e=>e.text),[text])
+   assert.equal(t.elements[0].alternatives.length,1)
+   const a=t.elements[0].alternatives[0]
+   assert.deepEqual([a.term,a.relationship,a.proximity,a.direction],[term,'Lexical equivalent','Exact','Both'])
+   assert.ok(parentheticals(label,t.elements)[0].alias)
+   assert.deepEqual(parseBatch(b),b)
+  }
+ }
+})
+test('each parenthetical can be retained or discarded independently',()=>{
+ const title='Staff Cybersecurity Specialist (Incident Response) (m/f/x)'
+ const raw=suggestion(title,[['Staff','Seniority'],['Cybersecurity','Specialization'],['Specialist',molecular],['Incident Response','Specialization']])
+ const b=parseBatch(raw),t=b.titles[0]
+ const groups=parentheticals(title,t.elements)
+ assert.deepEqual(groups.map(g=>g.kept),[true,false])
+ t.elements=setQualifier(t.elements,groups[0],'')
+ t.status='Modified'
+ assert.equal(t.elements.length,3)
+ assert.deepEqual(parseBatch(b),b)
+ t.elements=setQualifier(t.elements,parentheticals(title,t.elements)[0],'Specialization')
+ assert.deepEqual(t.elements.map(e=>e.text),['Staff','Cybersecurity','Specialist','Incident Response'])
+ assert.deepEqual(parseBatch(b),b)
+ t.elements.splice(1,1)
+ assert.throws(()=>parseBatch(b))
+})
+test('do not force non-role details into types and preserve the full source on export',()=>{
+ for(const [title,base] of [['Staplerfahrer (m/w/d)','Staplerfahrer'],['Analyst (Remote)','Analyst'],['Specialist (Contract)','Specialist']]){
+  const b=parseBatch(suggestion(title,[[title,atomic]])),t=b.titles[0]
+  assert.deepEqual(t.elements.map(p=>p.text),[base])
+  t.status='Approved'
+  const exported=approved(b)
+  assert.equal(exported.titles[0].title,title)
+  assert.deepEqual(parseBatch(exported).titles[0].elements,t.elements)
+ }
+})
+test('classify retained qualifiers by the existing rules, preserving protected phrases',()=>{
+ for(const [qualifier,expected] of [['Growth & Marketing',['Growth','Marketing']],['E-Commerce',['E-Commerce']],['Trust and Safety',['Trust and Safety']]]){
+  const title='Partner ('+qualifier+')'
+  const b=parseBatch(suggestion(title,[['Partner',molecular]])),t=b.titles[0]
+  t.elements=setQualifier(t.elements,parentheticals(title,t.elements)[0],'Organizational area')
+  assert.deepEqual(t.elements.map(e=>e.text),['Partner',...expected])
   assert.deepEqual(parseBatch(b),b)
  }
 })

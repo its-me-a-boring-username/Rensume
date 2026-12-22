@@ -63,7 +63,109 @@ function cleanElement(p){
  })
 }
 
+// Parentheses are source punctuation. The model can omit a whole group or
+// retain it as typed elements, but must account for every word outside it.
+const groupPattern=/\(([^()]+)\)/g
+const noise=/^(?:remote|hybrid|on[- ]?site|contract|full[- ]?time|part[- ]?time|[mfwxd](?:\s*\/\s*[mfwxd]){1,3})$/i
+const tokens=text=>vocabularyUnits(text).flatMap(words)
+function abbreviation(text,value){
+ if(!text||!(/^[A-Z][A-Z0-9.&]{1,14}$/.test(value)))return false
+ const words=text.match(/[\p{L}\p{N}]+/gu)||[]
+ const initials=list=>list.map(w=>w[0]).join('').toUpperCase()
+ const short=value.replace(/[.&]/g,'')
+ return initials(words)===short||initials(words.filter(w=>!/^(and|of|the)$/i.test(w)))===short
+}
+function withAlias(p,value){
+ if(p.alternatives.some(a=>key(a.term)===key(value)))return p
+ return {...p,alternatives:[...p.alternatives,{...alt(value),relationship:'Lexical equivalent',proximity:'Exact',direction:'Both'}]}
+}
+
+// Older batches included the parentheses in the head or in a separate
+// element. Do not guess an occupational type for an unclassified suffix.
+function unwrap(parts){
+ const out=[]
+ for(const p of parts){
+  const groups=[...p.text.matchAll(groupPattern)]
+  if(!groups.length){out.push(p);continue}
+  let cursor=0
+  function appendHead(raw){
+   const text=raw.trim()
+   if(!tokens(text).length)return
+   const next=part(text,p.type)
+   out.push(retype({...next,context:p.context,alternatives:p.alternatives.filter(a=>key(a.term)!==key(text))},next.type))
+  }
+  for(const m of groups){
+   const value=m[1].trim()
+   appendHead(p.text.slice(cursor,m.index))
+   const prev=out.at(-1)
+   if(abbreviation(prev?.text,value))out[out.length-1]=withAlias(prev,value)
+   else if(!noise.test(value)&&p.text.trim()===m[0])appendHead(value)
+   cursor=m.index+m[0].length
+  }
+  appendHead(p.text.slice(cursor))
+ }
+ return out.length?out:parts
+}
+
+export function parentheticals(title,parts){
+ const groups=[...title.matchAll(groupPattern)]
+ if(!groups.length)return []
+ const offsets=[0],flat=[]
+ for(const p of parts){
+  flat.push(...tokens(p.text))
+  offsets.push(flat.length)
+ }
+ const matches=(at,seq)=>seq.every((v,i)=>flat[at+i]===v)
+ // Track possible offsets so identical words inside and outside a group
+ // cannot make an omitted qualifier consume a required title word.
+ let states=new Map([[0,[]]]),cursor=0
+ for(const m of groups){
+  const required=tokens(title.slice(cursor,m.index))
+  const value=m[1].trim(),inside=tokens(value),next=new Map()
+  for(const [at,prior] of states){
+   if(!matches(at,required))continue
+   const start=at+required.length
+   for(const size of [0,inside.length]){
+    if(size&&!matches(start,inside))continue
+    const first=offsets.indexOf(start),end=offsets.indexOf(start+size)
+    const alias=first>0&&end>=first&&abbreviation(parts[first-1].text,value)
+    next.set(start+size,[...prior,{value,first,end,alias,kept:size>0}])
+   }
+  }
+  states=next
+  cursor=m.index+m[0].length
+ }
+ const rest=tokens(title.slice(cursor))
+ const at=flat.length-rest.length
+ return at>=0&&matches(at,rest)?states.get(at)??null:null
+}
+
+export function titlePattern(title,parts){
+ const cleaned=cleanPattern(parts)
+ if(!title.includes('('))return cleaned
+ const groups=parentheticals(title,cleaned)
+ if(!groups)return cleaned
+ for(const {first,end,value,alias,kept} of groups.reverse()){
+  if(alias)cleaned[first-1]=withAlias(cleaned[first-1],value)
+  if(kept&&first>=0&&end>first&&(alias||noise.test(value))&&end-first<cleaned.length){
+   cleaned.splice(first,end-first)
+  }
+ }
+ return cleaned
+}
+
+export function setQualifier(parts,group,type){
+ const {first,end,value}=group
+ if(first<0||end<0||group.alias)throw Error('Split the surrounding expression first.')
+ const result=parts.slice()
+ const keep=type?vocabularyUnits(value).map(text=>part(text,type)):[]
+ result.splice(first,end-first,...keep)
+ if(!result.length)throw Error('Keep at least one title element.')
+ return result
+}
+
 export function cleanPattern(parts){
+ if(parts.some(p=>p.text.includes("(")))parts=unwrap(parts)
  const cleaned=[]
  for(let i=0;i<parts.length;i++){
   // A producer may already have separated "Trust", "&" and "Safety".
@@ -88,6 +190,7 @@ function sameContent(parts,title){
  const raw=words(parts.map(p=>p.text).join(' ')).join(' ')
  const source=words(title).join(' ')
  if(raw===source)return true
+ if(source.includes("(")&&parentheticals(source,parts)?.length)return true
  // Ignore only structural separators. Preserve order and every meaningful word.
  return words(vocabularyUnits(source).join(' ')).join(' ')===
   words(vocabularyUnits(raw).join(' ')).join(' ')
@@ -142,7 +245,7 @@ export function parseBatch(b){
   check(statuses.includes(status)&&string(t.notes??'',1000)&&string(t.reason??'',1000),msg)
   const row={id:t.id,title:t.title,original:read(review?t.original:t.elements,false),elements:read(t.elements,review||published),status,reason:t.reason||'',notes:t.notes||''}
   // Preserve the raw suggestions and any deliberate human edits.
-  if(status==='Pending')row.elements=cleanPattern(row.elements)
+  if(status==='Pending')row.elements=titlePattern(t.title,row.elements)
   for(const k of ['postings','employers'])if(Number.isSafeInteger(t[k])&&t[k]>=0)row[k]=t[k]
   if(status==='Approved')check(!validate(row)&&row.elements.every(e=>e.alternatives.every(a=>a.decision!=='Pending')),msg)
   return row

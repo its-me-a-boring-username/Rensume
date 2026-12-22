@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from 'react'
 import {Upload,Download,Check,X,ChevronLeft,ChevronRight,Plus,RotateCcw,Layers,BookOpen,GitBranch,Flag,Cloud,Trash2} from 'lucide-react'
 import {supabase} from '../../lib/supabase'
-import {parseBatch,cleanPattern,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
+import {parseBatch,cleanPattern,titlePattern,parentheticals,setQualifier,vocabularyUnits,types,key,typesFor,relationsFor,relations,molecular,retype,distances,directions,statuses,alt,words,reshape,approved,compare,validate} from '../../lib/vocabulary'
 import {pairIndex,prefill,applyPair,pairConflicts,reviewQueue} from '../../lib/vocabularyPairs'
 import {openReviews} from '../../lib/vocabularyStore'
 import sample from '../../lib/vocabulary-sample.json'
@@ -58,8 +58,9 @@ function Workspace({store,sync}){
  const queue=reviewQueue(list,warnings)
  const item=list.find(t=>t.id===id)||list.find(queue.outstanding)||queue.flagged[0]||list[0]
  const index=list.indexOf(item)
- const cleaned=item&&cleanPattern(item.elements)
- const canClean=item&&item.status!=='Pending'&&cleaned.map(p=>p.text).join('|')!==item.elements.map(p=>p.text).join('|')
+ const cleaned=item&&titlePattern(item.title,item.elements)
+ const groups=item&&parentheticals(item.title,item.elements)
+ const canClean=item&&item.status!=='Pending'&&JSON.stringify(cleaned)!==JSON.stringify(item.elements)
  const lookup=batch&&pairIndex(batches,batch)
  function persist(next){
   for(const b of next)if(!batches.includes(b))store.save(b)
@@ -183,9 +184,32 @@ function Workspace({store,sync}){
     <h2>{item.title}</h2>
     {item.postings!=null&&<small>{item.postings} postings · {item.employers??'Unknown'} employers</small>}
     {item.reason&&<p>{item.reason}</p>}
+    {item.title.includes('(')&&<div className="vc-parentheses">
+     <h3>Parentheses in the original title</h3>
+     <small>Keep a qualifier only if it fits an existing type. Leave it out if none fits. Review abbreviations under Alternative terms.</small>
+     {groups===null&&<p>Use Clean separators to review this older pattern.</p>}
+     {groups?.map((g,n)=>{
+      const typesHere=types.filter(type=>type!==molecular||vocabularyUnits(g.value).every(v=>words(v).length===1))
+      function change(type){
+       if(g.kept&&!confirm('Remove this qualifier and its suggestions from the pattern? The original title stays intact.'))return
+       try{update(item,{elements:setQualifier(item.elements,g,type)})}catch(e){setMessage(e.message)}
+      }
+      return <div className="vc-actions" key={n}>
+       <strong>({g.value})</strong>
+       {g.alias?<span>Abbreviation of {item.elements[g.first-1].text}</span>
+        :g.first<0||g.end<0?<small>Split the surrounding expression to edit this qualifier.</small>
+        :g.kept?<><span>Kept · {item.elements.slice(g.first,g.end).map(e=>e.type).join(' · ')}</span>
+         <button onClick={()=>change('')}>Discard</button></>
+        :<select aria-label={'Keep '+g.value+' as'} value="" onChange={e=>change(e.target.value)}>
+         <option value="">Excluded · choose a type to keep</option>
+         {typesHere.map(type=><option key={type}>{type}</option>)}
+        </select>}
+      </div>
+     })}
+    </div>}
     <div className="vc-row"><h3>Title pattern</h3><div className="vc-actions">
-     {canClean&&<button onClick={()=>{if(confirm('Clean separators in this reviewed title? Split terms lose shared suggestions and the title will need review again.'))update(item,{elements:cleaned})}}>Clean separators</button>}
-     <button onClick={()=>{if(confirm('Restore the original suggestions and clean structural separators?'))update(item,{elements:cleanPattern(structuredClone(item.original)),status:'Pending'})}}><RotateCcw/>Reset</button></div></div>
+     {canClean&&<button onClick={()=>{if(confirm('Clean separators and parentheses in this reviewed title? Check qualifiers and split terms again before approval.'))update(item,{elements:cleaned})}}>Clean separators</button>}
+     <button onClick={()=>{if(confirm('Restore the original suggestions and clean structural separators?'))update(item,{elements:titlePattern(item.title,structuredClone(item.original)),status:'Pending'})}}><RotateCcw/>Reset</button></div></div>
     <small>Connectors and separators stay in the original title. Check labels and alternatives after splitting or merging.</small>
     <div className="vc-pattern">{item.elements.map((p,i)=>{
      const change=cut=>update(item,{elements:reshape(item.elements,i,cut)})

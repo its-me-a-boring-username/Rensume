@@ -82,3 +82,7 @@
 .vc-advisory small{display:block;margin-top:3px}
 .vc .vc-queue .vc-flag{color:#85500b;font-weight:650}
 .vc .vc-advisory{max-height:155px;overflow:auto}
+
+.vc-parentheses{margin:16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#fbf6f8}
+.vc-parentheses .vc-actions{margin-top:10px;font-size:13px}
+.vc-parentheses strong{color:var(--accent-dark)}
